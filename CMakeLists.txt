@@ -58,6 +58,8 @@ install(EXPORT Morph2DTargets FILE Morph2DConfig.cmake NAMESPACE Morph2D::
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Morph2D)
 install(TARGETS morph2d_player RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY include/morph2d DESTINATION include)
+install(FILES LICENSE NOTICE THIRD_PARTY_NOTICES.md
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/morph2d)
 install(DIRECTORY examples/consumer DESTINATION ${CMAKE_INSTALL_DATADIR}/morph2d)
 install(FILES examples/flag.m2d examples/hierarchy.m2d DESTINATION ${CMAKE_INSTALL_DATADIR}/morph2d)
 if(MORPH2D_AUTHORING)

@@ -12,16 +12,19 @@ The [v1 model format](docs/specs/model-v1.md) deforms a textured mesh using one 
 
 ## Build and test
 
-Install a C++20 compiler, CMake 3.20 or later, and Ninja. See the [build guide](docs/dev/setup.md) for the player command and [SDK installation guide](docs/dev/playback.md) for the Python bindings, standalone C++ example, and browser playback instructions. These detailed guides are in Korean.
+Install a C++20 compiler, CMake 3.20 or later, and Ninja. The standalone SDK and Python authoring tools have been tested on Linux ARM64. The [build guide](docs/dev/setup.md) and [SDK installation guide](docs/dev/playback.md) cover the Python bindings, standalone C++ example, and browser playback in Korean.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
+build/morph2d_player examples/flag.m2d bend 0.5 build/flag.rgba
 ```
+
+The player prints mesh coordinates and draw order as JSON and writes a 96 × 96 raw RGBA frame to `build/flag.rgba`. For private vulnerability reports, see the [security policy](SECURITY.md).
 
 ## License and credits
 
-Morph2D Core is released under the [Apache License 2.0](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for optional integrations and redistribution details.
+Morph2D Core is released under the [MIT License](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for optional integrations and redistribution details.
 
-Developed by [MOTISOFT](https://motisoft.net).
+Developed by [MOTISOFT](https://motisoft.net) through vibe coding. We use natural language and AI coding agents to iterate on the engine, then review the code and test the rendered results.
