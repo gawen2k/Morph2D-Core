@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+**[▶ 실시간 인터랙티브 데모 — E3 표정 비교](https://gawen2k.github.io/Morph2D-Core/)** — 브라우저에서 WebAssembly로 직접 재생 (English / 한국어).
+
 Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수하는 범용 2D 애니메이션 프로젝트다.
 
 - **제작** — Python API와 C++ 바인딩으로 파츠를 조립하고 리깅을 수정한다.
