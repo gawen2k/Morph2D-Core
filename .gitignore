@@ -1,0 +1,9 @@
+.worktrees/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+out/
+CMakeUserPresets.json
+*.m2project*

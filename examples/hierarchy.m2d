@@ -1,0 +1,76 @@
+morph2d 2
+canvas 160 144
+parameter bend -1 0 1
+textures 2
+texture metal 2 1
+52617aff 283247ff
+texture banner 8 4
+ed624dff ed624dff ed624dff ed624dff ed624dff ed624dff ed624dff ed624dff
+ed624dff fff3caff fff3caff ed624dff ed624dff fff3caff fff3caff ed624dff
+fff3caff fff3caff fff3caff fff3caff fff3caff fff3caff fff3caff fff3caff
+167e88ff 167e88ff 167e88ff 167e88ff 167e88ff 167e88ff 167e88ff 167e88ff
+parts 2
+part pole metal
+vertices 12
+52 36 0.0 0.0
+56 36 0.6666666666666666 0.0
+58 36 1.0 0.0
+52 44 0.0 0.08333333333333333
+56 44 0.6666666666666666 0.08333333333333333
+58 44 1.0 0.08333333333333333
+52 76 0.0 0.4166666666666667
+56 76 0.6666666666666666 0.4166666666666667
+58 76 1.0 0.4166666666666667
+52 132 0.0 1.0
+56 132 0.6666666666666666 1.0
+58 132 1.0 1.0
+triangles 12
+0 1 4
+0 4 3
+1 2 5
+1 5 4
+3 4 7
+3 7 6
+4 5 8
+4 8 7
+6 7 10
+6 10 9
+7 8 11
+7 11 10
+keys 0
+part cloth banner
+vertices 10
+56 44 0.0 0.0
+72 44 0.25 0.0
+88 44 0.5 0.0
+104 44 0.75 0.0
+120 44 1.0 0.0
+56 76 0.0 1.0
+72 76 0.25 1.0
+88 76 0.5 1.0
+104 76 0.75 1.0
+120 76 1.0 1.0
+triangles 8
+0 1 6
+0 6 5
+1 2 7
+1 7 6
+2 3 8
+2 8 7
+3 4 9
+3 9 8
+keys 0
+axes 1
+axis tilt -30 0 30 clamp
+deformers 2
+deformer wave turn bend 5 2 56 44 64 32 3
+sample -1 0 56 44 0 0 0 5 0 -3 0 -10 0 -14 0 0 0 5 0 -3 0 -10 0 -14
+sample 0 0 56 44 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+sample 1 0 56 44 0 0 0 -5 0 3 0 10 0 14 0 0 0 -5 0 3 0 10 0 14
+deformer turn . tilt 0 0 3
+sample -30 -30 56 100
+sample 0 0 56 100
+sample 30 30 56 100
+bindings 2
+bind pole turn . 1 0 bend 0
+bind cloth wave . 1 1 bend 0

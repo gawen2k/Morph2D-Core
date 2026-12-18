@@ -1,0 +1,35 @@
+morph2d 1
+canvas 96 96
+parameter bend -1 0 1
+textures 2
+texture metal 2 1
+52617aff 283247ff
+texture banner 8 4
+ed624dff ed624dff ed624dff ed624dff ed624dff ed624dff ed624dff ed624dff
+ed624dff fff3caff fff3caff ed624dff ed624dff fff3caff fff3caff ed624dff
+fff3caff fff3caff fff3caff fff3caff fff3caff fff3caff fff3caff fff3caff
+167e88ff 167e88ff 167e88ff 167e88ff 167e88ff 167e88ff 167e88ff 167e88ff
+parts 2
+part pole metal
+vertices 4
+12 8 0 0
+18 8 1 0
+18 88 1 1
+12 88 0 1
+triangles 2
+0 1 2
+0 2 3
+keys 0
+part cloth banner
+vertices 4
+16 16 0 0
+80 16 1 0
+80 48 1 1
+16 48 0 1
+triangles 2
+0 1 2
+0 2 3
+keys 3
+key -1  0 0  0 -8  0 -8  0 0
+key 0  0 0  0 0  0 0  0 0
+key 1  0 0  0 8  0 8  0 0
