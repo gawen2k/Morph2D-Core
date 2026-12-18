@@ -1,15 +1,27 @@
 # Morph2D
 
-Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수하는 범용 2D 애니메이션 프로젝트다.
+[한국어](README.ko.md)
 
-- **제작** — Python API와 C++ 바인딩으로 파츠를 조립하고 리깅을 수정한다.
-- **피드백** — LLM이 자세별 렌더링과 수치 검증 결과를 비교하며 모델을 다듬는다.
-- **재생** — C++20 런타임이 제작 환경 없이 완성된 모델을 실행한다.
+Morph2D is a general-purpose 2D mesh animation engine with Python authoring tools. Describe the motion you want, let an LLM build or revise the rig, and review the rendered result. The standalone C++20 runtime plays the finished model without Python or an LLM.
 
-[모델 v1](docs/specs/model-v1.md)은 단일 파라미터로 텍스처 메시를 변형한다. [깃발 예제](examples/flag.m2d)는 Python에서 만든 모델을 C++20 플레이어로 재생하고 다섯 자세의 좌표와 RGBA를 비교한다. [빌드와 검증](docs/dev/setup.md)을 참고한다. [부분 수정과 복구](docs/specs/authoring.md)로 천만 수정하고 이전 버전을 복원할 수 있다. [Godot 예제](docs/dev/godot.md)는 Linux ARM64에서 검증했다. [모델 v2](docs/specs/model-v2.md)에서는 [깃대 회전과 천의 휘어짐](examples/hierarchy.m2d)을 두 축으로 제어한다.
+- **Author** with the Python API and C++ bindings. Assemble parts, adjust rigs, and [revise or restore a model](docs/specs/authoring.md).
+- **Review** rendered poses and numerical diagnostics with the [pose inspection, motion, and rigging tools](docs/specs/playback.md).
+- **Play** finished models using the [standalone SDK](docs/dev/playback.md) or try the [optional Godot example](docs/dev/godot.md), which was tested on Linux ARM64.
 
-[자세 진단·모션·리깅](docs/specs/playback.md)으로 결함을 수정하고 방향별 시트를 출력한다. [SDK 설치와 재생 예제](docs/dev/playback.md)에는 독립 C++ 앱, 대화와 달리기, Godot 확장과 단일 HTML 재생 절차가 있다.
+The [v1 model format](docs/specs/model-v1.md) deforms a textured mesh using one parameter. The [v2 format](docs/specs/model-v2.md) adds multiple axes and hierarchical deformers. Try the [flag](examples/flag.m2d) and [hierarchy](examples/hierarchy.m2d) examples to see both formats in action.
 
-이 공개판에는 범용 런타임과 제작 도구, 예제 소스가 들어 있다.
+## Build and test
 
-[빌드와 테스트](docs/dev/setup.md) · [설치 SDK와 소비자 예제](docs/dev/playback.md) · [Apache-2.0](LICENSE) · [외부 의존성 고지](THIRD_PARTY_NOTICES.md)
+Install a C++20 compiler, CMake 3.20 or later, and Ninja. See the [build guide](docs/dev/setup.md) for the player command and [SDK installation guide](docs/dev/playback.md) for the Python bindings, standalone C++ example, and browser playback instructions. These detailed guides are in Korean.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## License and credits
+
+Morph2D Core is released under the [Apache License 2.0](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for optional integrations and redistribution details.
+
+Developed by [MOTISOFT](https://motisoft.net).
