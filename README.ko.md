@@ -14,6 +14,23 @@ Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과
 
 이 공개판에는 범용 런타임과 제작 도구, 예제 소스가 들어 있다.
 
-[빌드와 테스트](docs/dev/setup.md) · [설치 SDK와 소비자 예제](docs/dev/playback.md) · [Apache-2.0](LICENSE) · [외부 의존성 고지](THIRD_PARTY_NOTICES.md)
+## 빌드와 첫 재생
 
-Developed by [MOTISOFT](https://motisoft.net).
+C++20 컴파일러, CMake 3.20 이상, Ninja가 필요하다. 독립 SDK와 Python 제작 도구는 Linux ARM64에서 검증했다.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+build/morph2d_player examples/flag.m2d bend 0.5 build/flag.rgba
+```
+
+플레이어는 정점 좌표와 그리기 순서를 JSON으로 출력하고, 96 × 96 RGBA 프레임을 `build/flag.rgba`에 저장한다.
+
+## 라이선스와 크레딧
+
+[MIT 라이선스](LICENSE)로 배포한다. 선택 의존성은 [외부 의존성 고지](THIRD_PARTY_NOTICES.md), 비공개 취약점 제보는 [보안 정책](SECURITY.md)을 참고한다.
+
+[MOTISOFT](https://motisoft.net)에서 바이브 코딩으로 개발했다. 자연어와 AI 코딩 에이전트로 엔진을 개발하고, 코드와 렌더링 결과를 검수하며 개선한다.
+
+공식 연락처는 [motisoft26@gmail.com](mailto:motisoft26@gmail.com)이다.

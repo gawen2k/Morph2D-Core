@@ -7,7 +7,8 @@ contains source and example data. It does not bundle either runtime.
 - The optional Godot example uses a separately installed
   [Godot engine](https://godotengine.org/license/) and a separate checkout
   of [godot-cpp](https://github.com/godotengine/godot-cpp/blob/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77/LICENSE.md).
-  Both use the MIT license. Include the relevant copyright and license
+  Both use the MIT license. When built with the Godot extension, the SDK
+  installs the godot-cpp license as `LICENSE.godot-cpp.md`. Include the relevant copyright and license
   notices when redistributing either component and consult the
   [Godot attribution guide](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)
   for notices covering dependencies in the Godot export.

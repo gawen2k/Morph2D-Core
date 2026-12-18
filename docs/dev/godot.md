@@ -25,6 +25,20 @@ Morph2DPlayer는 RefCounted 객체다. open_model이 파일을 읽고 SDK 모델
 
 [v2 모델](../specs/model-v2.md)은 --hierarchy로 재생한다. 헤드리스 검사에서 아홉 자세의 접합점과 천 끝 좌표를 비교하고 --verify-pixels로 각 자세의 겹침 색을 확인한다. 마스크가 있는 모델은 SDK가 합성한 화면을 canvas 텍스처 하나로 전달하며 parts는 비어 있다. 이 경로는 매 프레임 CPU 렌더링과 텍스처 업로드 비용이 든다.
 
+## 설치한 깃발 예제
+
+위의 Godot 빌드를 설치하면 프로젝트, 깃발 모델 두 개, 현재 빌드 대상의 확장 라이브러리, godot-cpp 라이선스가 함께 설치된다. 설치 경로에 쓰기 권한이 있어야 Godot가 가져오기 캐시를 만들 수 있다.
+
+```sh
+cmake --install build/probe --prefix "$PWD/build/godot-sdk"
+PROJECT="$PWD/build/godot-sdk/share/morph2d/godot/project"
+"$GODOT" --headless --path "$PROJECT" --import
+"$GODOT" --headless --path "$PROJECT" -- --verify
+"$GODOT" --path "$PROJECT"
+```
+
+제작 도구만 설치한 경우 이 위치의 Godot 파일은 `authoring.probe`에서 프로젝트를 조립할 때 쓰는 템플릿이다. 확장은 위의 Godot 빌드에서 생성한다.
+
 ## 실제 결과와 남은 대상
 
 - Linux ARM64의 새 캐시에서 확장 목록을 포함한 최초 가져오기, v2 아홉 자세의 좌표와 160×144 화면의 겹침 색을 확인했다.
