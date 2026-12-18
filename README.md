@@ -23,6 +23,20 @@ build/morph2d_player examples/flag.m2d bend 0.5 build/flag.rgba
 
 The player prints mesh coordinates and draw order as JSON and writes a 96 × 96 raw RGBA frame to `build/flag.rgba`. For private vulnerability reports, see the [security policy](SECURITY.md).
 
+## Python authoring on Linux
+
+With Python 3.12 available, build the optional bridge and generate a flag model.
+The authoring tools use the Python standard library.
+
+```sh
+cmake -S . -B build/author -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DMORPH2D_AUTHORING=ON -DPython3_EXECUTABLE="$(command -v python3)"
+cmake --build build/author
+ctest --test-dir build/author --output-on-failure
+python3 -m authoring.flag build/author/libmorph2d_authoring.so build/authored-flag.m2d
+build/author/morph2d_player build/authored-flag.m2d bend 0.5 build/authored-flag.rgba
+```
+
 ## License and credits
 
 Morph2D Core is released under the [MIT License](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for optional integrations and redistribution details.

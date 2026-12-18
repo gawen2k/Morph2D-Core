@@ -62,6 +62,23 @@ install(FILES LICENSE NOTICE THIRD_PARTY_NOTICES.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/morph2d)
 install(DIRECTORY examples/consumer DESTINATION ${CMAKE_INSTALL_DATADIR}/morph2d)
 install(FILES examples/flag.m2d examples/hierarchy.m2d DESTINATION ${CMAKE_INSTALL_DATADIR}/morph2d)
+if(TARGET morph2d_godot)
+    set(MORPH2D_GODOT_DEMO_DIR "${CMAKE_INSTALL_DATADIR}/morph2d/godot/project")
+    install(TARGETS morph2d_godot
+            LIBRARY DESTINATION "${MORPH2D_GODOT_DEMO_DIR}/bin"
+            RUNTIME DESTINATION "${MORPH2D_GODOT_DEMO_DIR}/bin")
+    install(FILES examples/flag.m2d examples/hierarchy.m2d
+            DESTINATION "${MORPH2D_GODOT_DEMO_DIR}")
+    install(FILES godot/project/project.godot godot/project/flag.tscn
+                  godot/project/flag.gd godot/project/morph2d.gdextension
+            DESTINATION "${MORPH2D_GODOT_DEMO_DIR}")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/godot/project/.godot/extension_list.cfg"
+            DESTINATION "${MORPH2D_GODOT_DEMO_DIR}/.godot")
+    install(FILES "${MORPH2D_GODOT_CPP}/LICENSE.md"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/morph2d"
+            RENAME LICENSE.godot-cpp.md)
+endif()
+
 if(MORPH2D_AUTHORING)
     install(TARGETS morph2d_authoring LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
