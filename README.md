@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md)
 
+**[▶ Live Interactive Demo — E3 Expressions](https://gawen2k.github.io/Morph2D-Core/)** — Realtime WebAssembly playback in your browser (English / 한국어).
+
 Morph2D is a general-purpose 2D mesh animation engine with Python authoring tools. Describe the motion you want, let an LLM build or revise the rig, and review the rendered result. The standalone C++20 runtime plays the finished model without Python or an LLM.
 
 - **Author** with the Python API and C++ bindings. Assemble parts, adjust rigs, and [revise or restore a model](docs/specs/authoring.md).
