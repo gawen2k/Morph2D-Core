@@ -16,4 +16,4 @@ Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과
 
 [빌드와 테스트](docs/dev/setup.md) · [설치 SDK와 소비자 예제](docs/dev/playback.md) · [Apache-2.0](LICENSE) · [외부 의존성 고지](THIRD_PARTY_NOTICES.md)
 
-제작 [MOTISOFT](https://motisoft.net)
+Developed by [MOTISOFT](https://motisoft.net).
