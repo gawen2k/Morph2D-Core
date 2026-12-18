@@ -32,3 +32,5 @@ build/morph2d_player examples/flag.m2d bend 0.5 build/flag.rgba
 [MIT 라이선스](LICENSE)로 배포한다. 선택 의존성은 [외부 의존성 고지](THIRD_PARTY_NOTICES.md), 비공개 취약점 제보는 [보안 정책](SECURITY.md)을 참고한다.
 
 [MOTISOFT](https://motisoft.net)에서 바이브 코딩으로 개발했다. 자연어와 AI 코딩 에이전트로 엔진을 개발하고, 코드와 렌더링 결과를 검수하며 개선한다.
+
+공식 연락처는 [motisoft26@gmail.com](mailto:motisoft26@gmail.com)이다.

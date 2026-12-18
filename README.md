@@ -42,3 +42,5 @@ build/author/morph2d_player build/authored-flag.m2d bend 0.5 build/authored-flag
 Morph2D Core is released under the [MIT License](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for optional integrations and redistribution details.
 
 Developed by [MOTISOFT](https://motisoft.net) through vibe coding. We use natural language and AI coding agents to iterate on the engine, then review the code and test the rendered results.
+
+Official contact: [motisoft26@gmail.com](mailto:motisoft26@gmail.com).
