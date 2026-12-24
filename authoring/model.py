@@ -238,6 +238,17 @@ class Runtime:
             raise ValueError("Invalid scale, position or dimensions")
         return out.raw
 
+    def unfilter(self, raw: bytes, stride: int, bpp: int) -> bytes:
+        """Undo the row filters of inflated PNG data, for images.read_png."""
+        rows = len(raw) // (1 + stride)
+        run = self._lib.morph2d_unfilter
+        run.argtypes = [ct.c_char_p, ct.c_size_t, ct.c_int, ct.c_int, ct.c_char_p]
+        run.restype = ct.c_int
+        out = ct.create_string_buffer(rows * stride)
+        if run(raw, len(raw), stride, bpp, out):
+            raise ValueError("Unsupported PNG filter")
+        return out.raw
+
     def _run_preview(self, function, data, parameters, *extra):
         result = []
 

@@ -22,14 +22,20 @@ The [v1 model format](docs/specs/model-v1.md) deforms a textured mesh using one 
 
 ## Portrait skills
 
-Two skills guide a coding agent from a picture to a movable portrait. Entry files are included for Claude (`.claude/skills`), Codex (`.agents/skills`) and Grok (`.grok/skills`). The procedures are available in English and [Korean](README.ko.md#초상-스킬); the format specifications they link to are in Korean.
+Two skills guide a coding agent from a picture to a movable portrait. Entry files are included for Claude (`.claude/skills`), Codex (`.agents/skills`) and Grok (`.grok/skills`). The procedures and the guide to the [assembler](docs/specs/assemble.en.md) are available in English and [Korean](README.ko.md#초상-스킬); the other specifications they link to are in Korean.
 
 | Skill | Use it when | Result |
 | --- | --- | --- |
 | [artwork-draw](docs/llm-skills/artwork-draw.en.md) ([prompts](docs/llm-skills/artwork-draw-prompts.en.md)) | You are creating a character, or may redraw one | Back hair, face, crown and front strands generated as complete pieces |
 | [artwork-split](docs/llm-skills/artwork-split.en.md) ([prompts](docs/llm-skills/artwork-split-prompts.en.md)) | An existing picture must keep its exact shapes | Layers cut from the artwork, with helper pictures for the hidden parts |
 
-The skills describe the steps, measurements and checks. `authoring.artwork` cuts a layer along paths you supply, but the repository has no automatic tool that finds the parts or cleans up the layers. The artwork-draw skill has been tested end to end on one portrait.
+The skills describe the steps, measurements and checks. [`authoring.assemble`](docs/specs/assemble.en.md) turns the pictures of the artwork-draw skill into finished layers: it finds the face, ear, neck, clothing, eyes and mouth in the drawings, removes the green background from the hair, matches the colours and makes the shadows. The few places that have to be found by looking go into a settings file. It needs the authoring bridge from the build below. For the artwork-split skill, `authoring.artwork` cuts a layer along paths you supply; the repository has no tool that finds the parts in a finished picture.
+
+```sh
+python3 -m authoring.assemble build/author/libmorph2d_authoring.so pieces build/layers
+```
+
+The artwork-draw skill and the assembler have been tested end to end on two portraits in a similar style.
 
 The [parallax converter](docs/specs/parallax.md) turns the finished layers into a v3 model with head turn, nod, tilt and mouth shapes. It does not add hair physics, blinking, gaze or expressions. `fit` shrinks a figure until the head stays inside the canvas at the end of every movement, and `convert --check` looks for uncovered artwork at 15 end poses. The converter can also read a figure from the demo page. This needs the authoring bridge from the build below and libwebp:
 

@@ -4,13 +4,15 @@
 
 Draw a character portrait that will move in separate pieces from the start. **The set of pieces is the artwork.** Instead of cutting up one finished picture, draw every piece whole and treat the stacked pieces as the original. The parts that will be covered are drawn from the beginning, so nothing has to be filled in later.
 
-[Generation prompts](artwork-draw-prompts.en.md) · [Splitting artwork](artwork-split.en.md) · Specifications in Korean: [parallax portrait conversion](../specs/parallax.md) · [layered rigging and playback](../specs/layered.md) · [external texture rendering](../specs/external-textures.md)
+[Generation prompts](artwork-draw-prompts.en.md) · [Assembling the pieces](../specs/assemble.en.md) · [Splitting artwork](artwork-split.en.md) · Specifications in Korean: [parallax portrait conversion](../specs/parallax.md) · [layered rigging and playback](../specs/layered.md) · [external texture rendering](../specs/external-textures.md)
 
-> Tested from beginning to end on **one** three-quarter portrait of a woman (2026-12-24 KST, 1086 px wide). The user accepted the result as the base artwork. Characters with other hairstyles or art styles have not been tried yet. "Tested" marks a value from this character, "measured" a value taken from the rigs of three characters made by [splitting artwork](artwork-split.en.md), and "starting value" a value nobody has verified.
+> Tested from beginning to end on **two** three-quarter portraits of women (2026-12-24 KST, 1086 px wide). The first redraws an existing character; the second is a new character made without an input picture, with the ear on the other side, another skin colour and another hair colour. The user accepted both results as the base artwork. Both have a similar style; characters in other styles have not been tried yet. "Tested" marks a value from the first character, "measured" a value taken from the rigs of three characters made by [splitting artwork](artwork-split.en.md), and "starting value" a value nobody has verified.
 
-In the test the concept took five pictures. The base, the colour map, the face parts and the hair pieces, 11 pictures in all, were generated once each and used without a redraw; one more picture was added for the shading of the neck. Compared with a version of the same character cut from a single picture, the detached fragments in the hair layers dropped from 105 to 13, and the gaps beside the jaw and below the ear at the end poses disappeared.
+The concept of the first character took five pictures. The base, the colour map, the face parts and the hair pieces, 11 pictures in all, were generated once each and used without a redraw; one more picture was added for the shading of the neck. Compared with a version of the same character cut from a single picture, the detached fragments in the hair layers dropped from 105 to 13, and the gaps beside the jaw and below the ear at the end poses disappeared.
 
-The repository has no automatic tool that cuts and cleans up the pieces. The test used throwaway scripts fitted to the character. When such a tool is needed, say that it does not exist and ask the user whether to use a temporary implementation or add one to the repository. Fitting the margin and checking the end poses are part of the [parallax converter](../specs/parallax.md#여백-맞추기) in the repository.
+For the second character the second concept picture was chosen and 11 pieces were made. Two of them were redrawn once: the base showed the far ear, which belongs behind the head, and the right front strands had a lock that is not in the concept and covered the ear. Neck shading and single hairs on the forehead were not made. The only thing written by hand was the `cut` where the jaw line meets the neck line, and no gap appeared at the 15 end poses.
+
+[`authoring.assemble`](../specs/assemble.en.md) cuts and cleans up the pieces. Fitting the margin and checking the end poses are done by the [parallax converter](../specs/parallax.md#여백-맞추기).
 
 ## When to use it
 
@@ -85,25 +87,31 @@ Below the face, neck, ear and front strands, draw **at least 80 px** beyond the 
 
 Before sending pictures to an external generation service, name the pictures and the purpose and confirm approval. Do not send pictures whose usage rights are unclear.
 
-1. **Base.** Use the [base prompt](artwork-draw-prompts.en.md#base) to make a picture of the concept without hair and without cast shadows. It is the source of the face, ear, neck and clothing. Check that the face still looks like the person in the concept. Removing the cast shadows often removes the shading of the neck muscles and collarbones as well. If it is gone, make one picture with the [neck shading prompt](artwork-draw-prompts.en.md#neck-shading) that adds only the shading and use it for the skin of the neck. Do not make a picture without clothing. The neck does not move below the collar, so continue the skin colour there for just 40 px.
+1. **Base.** Use the [base prompt](artwork-draw-prompts.en.md#base) to make a picture of the concept without hair and without cast shadows. It is the source of the face, ear, neck and clothing. Check that the face still looks like the person in the concept. **If the far ear, which the hair used to cover, has appeared, draw the base again.** Generators sometimes add that ear while they remove the hair, and it would show as a second ear beside the cheek. Removing the cast shadows often removes the shading of the neck muscles and collarbones as well. If it is gone, make one picture with the [neck shading prompt](artwork-draw-prompts.en.md#neck-shading) that adds only the shading and use it for the skin of the neck. Do not make a picture without clothing. The neck does not move below the collar, so continue the skin colour there for just 40 px.
 2. **Face parts.** For the closed eyes, the speaking mouths, the smiling eyes and the colour map use the [prompts for splitting artwork](artwork-split-prompts.en.md) as they are. The input is the base instead of the artwork. The base has no hair, so bald, nolock, strand and inner are not made.
-3. **Hair.** Make the back hair, the crown, the right front strands and the left front strands one at a time with the [hair piece prompt](artwork-draw-prompts.en.md#hair-pieces). The inputs are always the same two pictures, the concept and the base. Do not use a finished piece as the input for the next one, because misalignment adds up. All four can be generated at the same time.
-4. **Single hairs on the forehead.** Hairs a few pixels wide come out visibly thicker when they are generated. Follow their place in the concept and draw them as brush strokes: two thin outlines with a light colour between them. Tuck the ends under the crown.
+3. **Hair.** Make the back hair, the crown, the right front strands and the left front strands one at a time with the [hair piece prompt](artwork-draw-prompts.en.md#hair-pieces). The inputs are always the same two pictures, the concept and the base. Do not use a finished piece as the input for the next one, because misalignment adds up. All four can be generated at the same time. Put the front strands on the side of the ear next to the concept and compare how much of the ear is visible. If a strand that is not in the concept covers the ear, [redraw only that piece](artwork-draw-prompts.en.md#redrawing-a-piece).
+4. **Single hairs on the forehead.** Hairs a few pixels wide come out visibly thicker when they are generated. Follow their place in the concept and write the points of both outlines to `strands`; the assembler draws them as brush strokes, thin outlines with a light colour between them. Tuck the ends under the crown.
 
 - Every picture keeps the canvas size and position of the concept.
-- The background of a hair piece is one flat colour that does not occur in the piece. Use green `#00FF00` for brown, black or blond hair and magenta `#FF00FF` for greenish hair. If the generator supports a transparent background, try that first.
+- The background of a hair piece is green `#00FF00`. For greenish hair use magenta `#FF00FF`, but tell the user before drawing that the assembler cannot read a magenta background.
 - One picture holds one piece. A sheet with several pieces makes them smaller and loses their position.
 
 ## 4. Clean up the pieces
 
-Treat every piece as a whole.
+Treat every piece as a whole. Put the pictures in one folder under the [input names of the assembler](../specs/assemble.en.md#input) and run it.
+
+```sh
+python3 -m authoring.assemble build/author/libmorph2d_authoring.so <pieces> <output>
+```
+
+Run it first with nothing written by hand. Look at `notes`, the stacked picture `rest.png` and `bald.png`, the same without hair; write only [what has to be found by looking](../specs/assemble.en.md#what-has-to-be-found-by-looking) to `hand.json` and assemble again into a new folder. The steps below are what the tool does and what a person has to look at. Follow the same rules when cleaning up by hand a picture the tool cannot handle.
 
 1. **Remove the background.** For brown hair on green, alpha was `1 − (G − (B + 0.45(R − B))) / 247` (tested). Above 0.94 it becomes 1 and below 0.05 it becomes 0. Take the background colour out of the translucent pixels, and where green remains replace it with a hair colour of the same brightness.
-2. **Find strands painted green.** Generators sometimes paint the narrow gaps inside a strand in the background colour. Inside the piece make opaque only what has an alpha above 0.55. Filling lower values automatically closes real gaps with dark colour. Zoom in on what is left and mark it by hand. In the test there were three such places.
-3. **Align the position.** Move, scale or rotate the piece as a whole. The references are the hairline for the crown, the roots for the front strands and the outer contour for the back hair. In the test nothing had to be moved. Beyond 30 px of shift, 5 % of scale or 3° of rotation, draw the piece again (starting values).
+2. **Find strands painted green.** Generators sometimes paint the narrow gaps inside a strand in the background colour. Inside the piece make opaque only what has an alpha above 0.55. Filling lower values automatically closes real gaps with dark colour. Zoom in on what is left and write its boxes to `solid`. In the test there were three such places, with the second character none.
+3. **Align the position.** The tool does not move the hair pieces. If one looks misplaced, move, scale or rotate it as a whole before running the tool. The references are the hairline for the crown, the roots for the front strands and the outer contour for the back hair. In the test nothing had to be moved. Beyond 30 px of shift, 5 % of scale or 3° of rotation, draw the piece again (starting values).
 4. **Match the colours.** Find one tone curve that fits the brightness distribution of the hair visible in the concept and apply the same curve to all hair pieces. Then match the average hue per brightness of each piece to the concept. A different tone curve per piece makes the grain differ where pieces overlap. Only statistics are taken from the concept.
 5. **Make the shadows.** Compute the shadow below the chin from the outline of the face and the shadow along the hairline by moving the alpha of the crown towards the middle of the face (tested 14 px). Clip them to the skin and mix in a little paper texture. Keep the shadow of a single hair within 8 px of it at half strength. Further away and darker, the hair looks double.
-6. **Remove crumbs beside the outlines.** Dots of 1 to 3 px and faint lines left outside the jaw and neck lines do not show at rest but appear over dark hair or the neck when the head turns. Zoom in layer by layer below the earlobe, where the jaw meets the neck line, and where the eyelashes cross the line of the cheek. Continue the cheek line under the eyelashes and give the stroke to the eyelash layer.
+6. **Remove crumbs beside the outlines.** Dots of 1 to 3 px and faint lines left outside the jaw and neck lines do not show at rest but appear over dark hair or the neck when the head turns. Zoom in layer by layer below the earlobe, where the jaw meets the neck line, and where the eyelashes cross the line of the cheek. Remove dots the tool has left with `cut` or `erase`. Continue the cheek line under the eyelashes and give the stroke to the eyelash layer.
 
 For the eyes and mouth, add the following to the rules in [section 4 of splitting artwork](artwork-split.en.md#4-split).
 
@@ -138,7 +146,7 @@ Check every piece first. Do not stack a piece that has not passed.
 | Width | Fills the [width into the hidden side](#how-far-to-draw-into-the-hidden-side) |
 | Mixing | No skin, ear or clothing in a hair piece and no hair in the base |
 
-After stacking everything, write the boxes of the pieces and the face measurements to `source.json` and run `fit`, `describe` and `convert --pose … --check` of the [parallax converter](../specs/parallax.md#실행) in this order:
+After stacking everything, use the `source.json` written by the assembler and run `fit`, `describe` and `convert --pose … --check` of the [parallax converter](../specs/parallax.md#실행) in this order:
 
 ```sh
 LIB=build/author/libmorph2d_authoring.so
@@ -151,6 +159,7 @@ python3 -m authoring.parallax convert "$LIB" work/fitted/rig.json work/out \
 `--check` counts [uncovered artwork](../specs/exposure.md) at 15 end poses and writes a marked picture of the worst poses. Look at both the defects and the notices in those pictures. For the poses to view and the defects to look for, use the [table in section 6 of splitting artwork](artwork-split.en.md#6-review). If a gap appears, redraw the uncovered piece wider.
 
 - **Render the pose pictures with the default grid of `convert` (32).** Lowering it to `grid=4` for a quick look moves vertices at the end poses by up to 35 px, 3.9 px on average, and the eyes seem to come off the head. The default is off by at most 2.0 px, 0.07 px on average (tested).
+- The check of the end poses does not move the expression. Render a face with raised eyebrows, smiling eyes and open mouths separately and zoom in on the places where the eyebrows and the mouth were, to see that no lines are left there.
 - `fit --measure` tells whether the outer ends of the hair layers stay inside the canvas at the end poses. Look once more with wind and hair sway turned on.
 - Zoom in at least three times below the ear and on the jaw line, the corners of the mouth and the area around the eyes.
 

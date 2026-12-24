@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -74,4 +75,28 @@ extern "C" int morph2d_resample(const LayeredBuffer* in, double scale, double le
     } catch (...) {
         return -1;
     }
+}
+
+// Undo the row filters of inflated PNG data: every row is one filter byte and stride bytes.
+extern "C" int morph2d_unfilter(const std::uint8_t* raw, std::size_t size, int stride, int pixel, std::uint8_t* out) noexcept {
+    if (!raw || !out || stride < 1 || pixel < 1 || pixel > 4 || size % (std::size_t(stride) + 1)) return -1;
+    const std::uint8_t* above = nullptr;
+    for (std::size_t row = 0; row < size / (std::size_t(stride) + 1); ++row, above = out, out += stride) {
+        const int filter = *raw++;
+        if (filter > 4) return -1;
+        for (int i = 0; i < stride; ++i) {
+            const int left = i >= pixel ? out[i - pixel] : 0, up = above ? above[i] : 0;
+            const int corner = above && i >= pixel ? above[i - pixel] : 0;
+            int guess = 0;
+            if (filter == 1) guess = left;
+            else if (filter == 2) guess = up;
+            else if (filter == 3) guess = (left + up) / 2;
+            else if (filter == 4) {
+                const int a = std::abs(up - corner), b = std::abs(left - corner), c = std::abs(left + up - 2 * corner);
+                guess = a <= b && a <= c ? left : b <= c ? up : corner;
+            }
+            out[i] = std::uint8_t(*raw++ + guess);
+        }
+    }
+    return 0;
 }
