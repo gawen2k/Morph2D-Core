@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import os
 import subprocess
 import sys
@@ -66,6 +67,31 @@ def _source(folder: Path) -> Path:
     return path
 
 
+def _mirrored(source: dict, folder: Path, target: Path) -> dict:
+    """The same picture seen in a mirror. Layer ids keep naming the side of the picture."""
+    wide, twin = source["canvas"][0], {"L": "R", "R": "L"}
+
+    def swap(name):
+        return name[:-1] + twin[name[-1]] if name[-1] in twin else name
+
+    def flip(box):
+        return [wide - box[2], box[1], wide - box[0], box[3]]
+    (target / "layers").mkdir()
+    layers, st = [], source["stats"]
+    for layer in source["layers"]:
+        x, y, w, h = layer["box"]
+        width, height, rgba = images.read_png((folder / layer["file"]).read_bytes())
+        pixels = b"".join(rgba[4 * (r * width + c):4 * (r * width + c) + 4]
+                          for r in range(height) for c in reversed(range(width)))
+        file = f"layers/{swap(layer['id'])}.png"
+        (target / file).write_bytes(images.png(width, height, pixels))
+        layers.append({"id": swap(layer["id"]), "box": [wide - x - w, y, w, h], "file": file})
+    stats = dict(st, head=flip(st["head"]), ear=flip(st["ear"]), mouth=flip(st["mouth"]),
+                 eyes=[dict(eye, cx=wide - eye["cx"]) for eye in reversed(st["eyes"])],
+                 nose=[wide - st["nose"][0], st["nose"][1]], mouths={k: flip(b) for k, b in st["mouths"].items()})
+    return dict(source, layers=layers, stats=stats)
+
+
 class ParallaxTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -102,6 +128,40 @@ class ParallaxTest(unittest.TestCase):
                  for layer in self.description["layers"]]
         with self.assertRaises(ValueError):
             parallax.convert(parallax.Rig(dict(self.description, layers=clash)), grid=16)
+
+    def test_a_mirrored_picture_turns_like_the_mirror_image(self):
+        # With a strand on the far side and one below it, which the shared drawing lacks.
+        source = json.loads((self.folder / "source.json").read_text())
+        spare = {layer["id"]: layer["file"] for layer in source["layers"]}
+        for name, box, like in (("under", (225, 120, 50, 250), "lockL"), ("lockR", (245, 80, 50, 250), "lockL")):
+            source["layers"].append({"id": name, "box": list(box), "file": spare[like]})
+        with tempfile.TemporaryDirectory() as name:
+            made = _mirrored(source, self.folder, Path(name))
+            seen = parallax.describe(source, self.folder, mesh=12)
+            other = parallax.describe(made, Path(name), mesh=12)
+            seen, other = parallax.Rig(seen), parallax.Rig(other)
+            self.assertAlmostEqual(seen.data["head"]["pivot"][0] + other.data["head"]["pivot"][0], CANVAS[0])
+            self.assertEqual(seen.layer("lockL")["hang"], other.layer("lockR")["hang"])
+            self.assertEqual(seen.layer("lockR")["hang"], other.layer("lockL")["hang"])
+            self.assertEqual(seen.layer("under")["hang"], other.layer("under")["hang"])
+            lim = seen.limits
+            for yaw, pitch, tilt in ((0, 0, 1), (1, 0, 0), (1, 1, 1), (-1, 1, 1), (1, -1, -1)):
+                pose = {"yaw": yaw * lim["yaw"], "pitch": pitch * lim["pitch"], "tilt": tilt * lim["tilt"]}
+                back = dict(pose, yaw=-pose["yaw"], tilt=-pose["tilt"])
+                for layer, twin in zip(seen.layers, other.layers):
+                    x, y, w, h = layer["box"]
+                    for px, py in ((x + w * i / 6, y + h * j / 6) for i in range(7) for j in range(7)):
+                        a, b = seen.place(layer, px, py, pose), other.place(twin, CANVAS[0] - px, py, back)
+                        self.assertLess(math.dist(a, (CANVAS[0] - b[0], b[1])), 1e-6, (layer["id"], pose))
+            # The stages between the poses follow the mirrored rules as closely as they follow the others.
+            worst = []
+            for rig in (seen, other):
+                hair = [layer for layer in rig.layers if layer["kind"] == "side"]
+                converted = parallax.convert(parallax.Rig(dict(rig.data, layers=hair)), grid=16)
+                worst.append([self.error(converted, lim["yaw"] * s, lim["pitch"], lim["tilt"] * s)[0]["max"]
+                              for s in ((1, -1) if rig is seen else (-1, 1))])
+            for a, b in zip(*worst):
+                self.assertAlmostEqual(a, b, delta=.02, msg=worst)
 
     def test_hidden_mask_source_still_clips_and_turns(self):
         pose = (self.rig.limits["yaw"], 0.0, self.rig.limits["tilt"])

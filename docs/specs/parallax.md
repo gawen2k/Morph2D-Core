@@ -17,7 +17,7 @@
 | `depth` | 머리 깊이. 타원체 `center`·`radius`·`height`·`soft`와 가우스 혹 `bumps`(코·입·턱 등) |
 | `head` | 기울임 `pivot`, 돌릴 때 머리 전체가 밀리는 양 `shift`(sin 값에 곱하는 px) |
 | `neck` | 목이 머리를 따라가는 구간 [위, 아래] y. 위에서는 전부, 아래에서는 따라가지 않는다 |
-| `back` | 뒤·옆 머리 규칙. 처지는 구간 `top`·`length`, 뒤로 물러나는 깊이 `sink`·`band`, 덜 따라가는 비율 `hold`, 옆머리가 뒷머리처럼 움직이는 x 구간 `inner`, 물러남을 줄이는 x 구간 `relief`·`relief_gain` |
+| `back` | 뒤·옆 머리 규칙. 처지는 구간 `top`·`length`, 뒤로 물러나는 깊이 `sink`·`band`, 덜 따라가는 비율 `hold`, 옆머리가 뒷머리처럼 움직이는 x 구간 `inner`, 물러남을 줄이는 x 구간 `relief`·`relief_gain`. 두 구간은 [귀 쪽 x, 얼굴 쪽 x]로 적는다. 오른쪽 귀가 보이는 그림은 앞의 값이 더 크다 |
 | `mouth` | 다문 입 상자 `closed`, 입 모양 `visemes` 목록. 각 항목은 `id`, 그림 자체의 입 상자 `from`, 다 벌렸을 때의 상자 `to` |
 | `jaw` | 턱 내림 `drop`(px), 시작 y `top`과 `band`, 가로 중심 `center`·`width`, 입 상자 아래 변이 `closed`에서 `open`으로 갈 때 0에서 1 |
 | `skin` | 입가 피부. 입꼬리를 따라가는 비율 `follow`·`lift`·`narrow`, 좌우 반경 `side` 4개와 위아래 `reach`, 반경에서 줄이지 않는 앞부분의 비율 `core`, 얼굴 윤곽 `outline`(`top`부터 `step` 간격인 행별 좌우 끝 `rows`, 윤곽에서 `inset`만큼 안쪽부터 0에서 1로 늘리는 폭 `fade`) |
@@ -27,7 +27,7 @@
 
 한 점의 기준 위치는 `Rig.place(layer, x, y, pose)`가 계산한다. 입 그림은 자기 상자에서 현재 입 상자로 구간별 선형으로 맞추고(`settle`), 얼굴은 입가 피부를 더한 뒤, 깊이 z와 머리를 따라가는 비율 w로 `turn`이 옮긴다. 깊이만큼 x에 z·sin(yaw), y에 −z·sin(pitch)를 더하고 피벗 둘레로 tilt만큼 돌린 위치와 w로 섞는다. 변환 결과는 이 함수와 정점 단위로 대조한다(`geometry_error`).
 
-`describe`는 얼굴 측정값과 레이어 상자에서 이 기술을 만든다. 입력은 `canvas`, `layers`(id·box·file), `stats`(head, eyes, ear, nose, mouth, mouths의 M·A·E·I·O 상자, dressTop)이며 레이어 id가 역할을 정한다(paper, dress, neck, back, nape, under, lock*, fly, face, lip*, m+모양, white*/iris*, closed*/joy*). 얼굴 윤곽은 face 레이어의 알파에서 읽는다. 입가 피부의 `core` 기본값 0.2는 아래 측정에 쓴 시험 판의 값이다.
+`describe`는 얼굴 측정값과 레이어 상자에서 이 기술을 만든다. 입력은 `canvas`, `layers`(id·box·file), `stats`(head, eyes, ear, nose, mouth, mouths의 M·A·E·I·O 상자, dressTop)이며 레이어 id가 역할을 정한다(paper, dress, neck, back, nape, under, lock*, fly, face, lip*, m+모양, white*/iris*, closed*/joy*). 얼굴 윤곽은 face 레이어의 알파에서 읽는다. `eyes`와 L·R로 끝나는 id는 그림에서 왼쪽, 오른쪽 순서다. `ear`는 보이는 귀 하나이고, 두 눈의 중점보다 오른쪽에 있으면 기울임 축과 옆머리 규칙을 좌우로 뒤집어 잡는다. 거울에 비친 그림의 리그는 거울에 비친 대로 움직인다. 입가 피부의 `core` 기본값 0.2는 아래 측정에 쓴 시험 판의 값이다.
 
 ## 모델 구조
 

@@ -589,7 +589,9 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
                 back, hang = rig.data["back"], ref.get("hang", (0, 1))
                 bend = ((back["top"], back["top"] + back["length"]) if ref["kind"] == "back"
                         else (hang[0], hang[0] + hang[1]))
-                if ref["kind"] == "side" and x0 < back["inner"][1] and hang[0] < back["top"] and not plain:
+                outer, inside = back["inner"]
+                behind = x0 < inside if outer < inside else x1 > inside
+                if ref["kind"] == "side" and behind and hang[0] < back["top"] and not plain:
                     bend = (hang[0], back["top"])  # where the part that moves like back hair starts to hang
             # Too many keys only matter if the stage is kept, and its ends tell that much sooner.
             crowded = len(tilt_keys) * (1 if plain else len(pitch_keys)) > MAX_SAMPLES
@@ -832,7 +834,12 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
     ex = (st["eyes"][0]["cx"] + st["eyes"][1]["cx"]) / 2
     ey = (st["eyes"][0]["cy"] + st["eyes"][1]["cy"]) / 2
     ear, m, shapes = st["ear"], st["mouths"]["M"], st["mouths"]
-    pivot = [(ear[2] + mx) / 2, y1 + 40]
+    # The visible ear tells which side of the head faces the viewer. The hair rules below are written from that
+    # side towards the far one, so a mirrored picture gets the mirrored rig.
+    right = (ear[0] + ear[2]) / 2 > ex
+    near, far, outer, face_side, along = (1, 0, ear[2], ear[0], -1) if right else (0, 1, ear[0], ear[2], 1)
+    locks = ("lockL", "lockR")
+    pivot = [(face_side + mx) / 2, y1 + 40]
 
     def bottom(name):
         return box[name][1] + box[name][3]
@@ -840,11 +847,11 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
     hang = {}
     if "back" in box:
         hang["back"] = hang["nape"] = [ear[3] - 10, max(260, bottom("back") - ear[3] + 20)]
-    for name, eye, rise in (("lockL", 0, 40), ("lockR", 1, 60)):
+    for name, eye, rise in ((locks[near], near, 40), (locks[far], far, 60)):
         if name in box:
             hang[name] = [st["eyes"][eye]["cy"] - rise, bottom(name) - st["eyes"][eye]["cy"] + rise]
     hang["fly"] = [-200, 2600]
-    hang["under"] = [hang.get("lockR", [st["eyes"][1]["cy"] - 60])[0], 1400]
+    hang["under"] = [hang.get(locks[far], [st["eyes"][far]["cy"] - 60])[0], 1400]
     pin = [ear[3] - 40, st["dressTop"] - 40] if "back" in box and bottom("back") > st["dressTop"] else None
     long_under = "under" in box and bottom("under") > st["dressTop"] - 40
 
@@ -908,7 +915,8 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
         "neck": [y1 - 60, max(y1 + 110, st["dressTop"] - 20)],
         "back": {"top": hang.get("back", [ear[3] - 10])[0], "length": hang.get("back", [0, 260])[1],
                  "sink": 0.42, "band": 170, "hold": [0.4, 0.62],
-                 "inner": [ear[0] - 60, ear[2] + 40], "relief": [pivot[0] - 40, pivot[0] + 80], "relief_gain": 0.2},
+                 "inner": [outer - 60 * along, face_side + 40 * along],
+                 "relief": [pivot[0] - 40 * along, pivot[0] + 80 * along], "relief_gain": 0.2},
         "layers": out,
     }
     if visemes:
