@@ -170,14 +170,14 @@ prepare:'풀잎TTS 목소리를 준비하고 있습니다',tap:'화면을 한 �
 ui_who:'보기',ui_gaze:'시선',ui_pose:'고개와 바람',big:'크게 보기',lb_all:'모두',lb_talk:'말하기',lb_snd:'목소리',lb_auto:'둘러보기',lb_blink:'눈 깜박이기',lb_home:'처음 자세로',lb_lk:'',lb_more:'',lb_cursor:'커서 따라',lb_viewer:'정면',lb_free:'직접 조절',
 lb_mauto:'자동',lb_calm:'평온',lb_smile:'미소',lb_joy:'기쁨',lb_surprise:'놀람',lb_worry:'걱정',lb_angry:'화남',lb_gx:'눈 좌우',lb_gy:'눈 상하',lb_yaw:'좌우',lb_pitch:'상하',lb_tilt:'기울임',lb_wind:'바람',
 noVoice:'이 기기에서는 목소리를 쓸 수 없어 자막으로만 말합니다.',failVoice:'목소리를 재생하지 못해 자막으로만 말합니다.',lost:'그래픽 장치가 초기화되었습니다. 페이지를 새로고침해 주세요.',fail:'데모를 열지 못했습니다: '}};
-let lang=new URLSearchParams(location.search).get('lang')==='ko'?'ko':'en',t=TX[lang];
-// English is the default; ?lang=ko opens the Korean page
+// ?lang= decides; without it the language of the browser does
+let lang=/^ko\b/i.test(new URLSearchParams(location.search).get('lang')??navigator.language)?'ko':'en',t=TX[lang];
 const localize=()=>{t=TX[lang];document.documentElement.lang=lang;document.title=t.title;$('language').value=lang;$('language').setAttribute('aria-label',t.language);$('git').setAttribute('aria-label',t.source);$('git').title=t.source;$('stage').setAttribute('aria-label',t.figures);$('em').setAttribute('aria-label',t.mood);
  for(const e of document.querySelectorAll('[data-t]'))e.textContent=t[e.dataset.t];for(const e of document.querySelectorAll('[data-tip]')){const n=t[e.dataset.tip];e.title=n;(e.querySelector('input')||e).setAttribute('aria-label',n)}
  for(const a of document.querySelectorAll('[data-skill]'))a.href=a.href.replace(/(\.en)?\.md$/,lang==='ko'?'.md':'.en.md'); // the skill documents exist in both languages
  for(const k of KS)cells[k].cv.setAttribute('aria-label',k+' · '+t['kind_'+k]);$('hear').hidden=lang==='ko';$('vl').href=lang==='ko'?'#voice':'?lang=ko';$('gz').setAttribute('aria-label',t.ui_gaze);$('who').setAttribute('aria-label',t.ui_who);sync()};
 const useLang=l=>{lang=l;localize();fit();Talk.i=-1;Talk.w=null;Talk.restart()};
-$('language').onchange=e=>{const l=e.target.value,u=new URL(location.href);l==='ko'?u.searchParams.set('lang','ko'):u.searchParams.delete('lang');history.replaceState(null,'',u);useLang(l)};
+$('language').onchange=e=>{const l=e.target.value,u=new URL(location.href);u.searchParams.set('lang',l);history.replaceState(null,'',u);useLang(l)};
 
 // brows: inner, outer, middle (px at eye size 30); bk: inner ends pulled together; fr: crease between the brows, only above strength 1; sl: upper lid slants down to the nose; lid: opening; cor/wid: mouth corners and width
 const EM={calm:{},smile:{bi:2,bo:4,ba:2,lid:-.12,cor:9,wid:.05,blush:.55,tilt:1.5},joy:{bi:5,bo:6,ba:5,lid:-.16,cor:13,wid:.09,blush:1,tilt:3,pitch:2,joy:1,m:{s:'I',a:.9}},surprise:{bi:13,bo:12,ba:6,lid:.28,cor:-1,wid:-.06,blush:.15,pitch:3,m:{s:'O',a:.55}},worry:{bi:11,bo:-7,ba:0,lid:-.06,cor:-9,wid:-.05,pitch:-3,tilt:-2.5,gy:.3},angry:{bi:-16,bo:8,ba:-2,bk:5,fr:1,sl:.15,lid:-.12,cor:-15,wid:-.08,blush:.4,pitch:-4,yaw:-3}},EF=['bi','bo','ba','bk','fr','sl','lid','cor','wid','blush','yaw','pitch','tilt','gy'];
