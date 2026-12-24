@@ -394,7 +394,14 @@ class LayeredRig:
                        impulse: Callable[[float], float] | None = None,
                        envelope: Callable[[float], float] | None = None,
                        loop: bool = False) -> list[dict[str, float]]:
-        """Evaluate root curves and drive AnchoredSway layers via C++ morph2d::Chain at 120 Hz."""
+        """Evaluate root curves and drive AnchoredSway layers via C++ morph2d::Chain at 120 Hz.
+
+        The second difference of acceleration_axis per tick, times acceleration_scale, is the
+        acceleration of the root. The layers lag behind it: with a positive scale a tip that points
+        the way the axis moves trails at the start and swings on after a stop. Use a negative scale
+        for a tip that points the other way. impulse is added to this acceleration; wind pushes
+        towards the tip.
+        """
         if not (0.0 < duration <= 120.0) or hz <= 0 or 120 % hz != 0:
             raise ValueError("Duration must be in (0, 120] and hz must divide 120")
         samples = round(duration * hz) + 1
@@ -422,7 +429,7 @@ class LayeredRig:
             if accel_fn is not None:
                 tp = (t + h) % duration if loop else (t + h)
                 tm = (t - h) % duration if loop else max(0.0, t - h)
-                accel += -(accel_fn(tp) - 2.0 * accel_fn(t) + accel_fn(tm)) * acceleration_scale
+                accel += (accel_fn(tp) - 2.0 * accel_fn(t) + accel_fn(tm)) * acceleration_scale
             accel = max(-96.0, min(96.0, accel))
             forcing_table.append((float(wind_fn(t)), float(accel)))
 

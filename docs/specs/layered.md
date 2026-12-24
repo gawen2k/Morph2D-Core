@@ -29,7 +29,7 @@ build/morph2d_scene asset_dir sequence.rgba
 
 - **루트·전역 디포머**: `grid_deformer`, `translation_deformer`, `rotation_deformer`, `squash_deformer`를 `RootControl`로 연결한다.
 - **방향성 보조 흔들림**: `AnchoredSway(anchor, direction, length, tip, middle=None, width_falloff=None, material="cotton")`는 임의 방향의 땋은 머리·옷자락·망토·소매·꼬리·깃발 등을 선언적으로 정의한다. `middle`을 주면 2축(`_mid`, `_tip`), 생략하면 1축(`tip`) 디포머를 만든다.
-- **C++ 물리 베이크**: `LayeredRig.bake_secondary(runtime, ...)`가 루트 곡선의 가속도·바람·충격을 120 Hz로 계산해 C++ `morph2d::Chain`([재질 프리셋](../../authoring/materials.py))으로 보조 움직임을 굽는다. `loop=True`이면 최소 4초를 온전한 주기 단위로 예열하고 연속 두 주기의 같은 위상을 부드럽게 혼합한다. 양 끝 값이 다르면 거부한다. 단발·반복 모두 최대 120초이며 예열과 끝 표본을 포함해 최대 28,801틱이다.
+- **C++ 물리 베이크**: `LayeredRig.bake_secondary(runtime, ...)`가 루트 곡선의 가속도·바람·충격을 120 Hz로 계산해 C++ `morph2d::Chain`([재질 프리셋](../../authoring/materials.py))으로 보조 움직임을 굽는다. `loop=True`이면 최소 4초를 온전한 주기 단위로 예열하고 연속 두 주기의 같은 위상을 부드럽게 혼합한다. 양 끝 값이 다르면 거부한다. `acceleration_axis`의 1틱(1/120초) 2차 차분에 `acceleration_scale`을 곱한 값이 루트의 가속도이고 ±96으로 제한한다. 레이어는 이 가속도에 뒤처진다. 배율이 양수일 때 `tip`이 축이 움직이는 쪽을 향하면 출발할 때 뒤로 처지고 멈춘 뒤 앞으로 더 나간다. `tip`이 반대쪽을 향하면 음수를 준다. `impulse`는 이 가속도에 더하는 값이라 양수면 `tip` 반대쪽으로 밀고, `wind`는 양수면 `tip` 쪽으로 민다. 단발·반복 모두 최대 120초이며 예열과 끝 표본을 포함해 최대 28,801틱이다.
 - **정지 정합성과 품질 검사**: `LayeredRig.verify_rest`가 C++ `render_layered` 출력과 원화를 픽셀 단위로 비교한다. `LayeredRig.bind`가 반환하는 `LayeredRenderer`는 [`authoring.inspect_pose.inspect`](../../authoring/inspect_pose.py)와 [`authoring.quality.audit`](../../authoring/quality.py)·`polish`에 그대로 연결된다.
 - **내보내기와 뷰어**: `LayeredRig.export_scene`은 기존 폴더 덮어쓰기를 거부하며 `rig.m2d`, `scene.txt`, `<layer_id>.rgba`를 원자적으로 기록한다. `LayeredRig.export_ora`로 편집용 `.ora`를 저장하고, [`authoring.viewer.write_layered_viewer`](../../authoring/viewer.py)로 오프라인 원화 비교·동작 재생·레이어 분리 확인용 단일 HTML을 생성한다.
 
@@ -60,8 +60,9 @@ rig = layered.LayeredRig(
     roots=(layered.RootControl("drop", layered.translation_deformer("drop", "drop", None, (512, 640), (0, 48))),),
 )
 model = rig.model()
-frames = rig.bake_secondary(rt, 2.0, hz=30, root_curves={"drop": lambda t: -1.0 + min(1.0, t)},
-                            acceleration_axis="drop", acceleration_scale=200.0)
+frames = rig.bake_secondary(rt, 2.0, hz=30, root_curves={"drop": lambda t: -1.0 + layered.smoothstep(t / 0.6)},
+                            acceleration_axis="drop", acceleration_scale=40000)
+print(max(abs(f["braid"]) for f in frames))  # 0에 가까우면 움직임이 보이지 않고 1이면 한계에 닿는다
 renderer = rig.bind(rt, model)
 report = audit(renderer, model, [View(frames[i], i / 30) for i in (0, 15, 30, 60)])
 rig.export_scene(rt, Path("build/out_scene"), model, frames, 30)
