@@ -11,13 +11,14 @@ with plain it writes a version 2 model of single-axis stages and switched pictur
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import images
+from . import exposure, images
 from .model import (LEGACY_BYTES, LEGACY_DEFORMERS, MAX_BYTES, MAX_DEFORMERS, Binding, Deformer, Model, Part,
                     Runtime, Sample)
 
@@ -955,8 +956,187 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
     return rig
 
 
+SIDES = ("left", "top", "right", "bottom")
+
+
+def _outlines(source: dict, folder: Path) -> dict[str, list]:
+    """Outline of every layer in canvas pixels, as pixel centres."""
+    result = {}
+    for layer in source["layers"]:
+        width, height, rgba = images.read_png((Path(folder) / layer["file"]).read_bytes())
+        x, y = layer["box"][:2]
+        if [width, height] != list(layer["box"][2:]):
+            raise ValueError(f"Layer file {layer['id']} does not match its box")
+        result[layer["id"]] = [(x + u + .5, y + v + .5) for u, v in images.outline(width, height, rgba)]
+    return result
+
+
+def _reach(rig: Rig, outlines: dict) -> tuple[list, list]:
+    """Room left between the moving layers and each side of the canvas over the end poses.
+
+    Returns the least room per side with the layer and pose it comes from, and the room at rest. A layer
+    cut off by the canvas at rest is not asked to keep clear of that side.
+    """
+    width, height = rig.canvas
+    ends = [(-limit, 0.0, limit) for limit in (rig.limits["yaw"], rig.limits["pitch"], rig.limits["tilt"])]
+    poses = [dict(zip(("yaw", "pitch", "tilt"), v)) for v in itertools.product(*ends) if sum(map(bool, v)) != 2]
+    room, still = [(math.inf, None, None)] * 4, [math.inf] * 4
+
+    def sides(points):
+        xs, ys = [x for x, _ in points], [y for _, y in points]
+        return min(xs) - .5, min(ys) - .5, width - max(xs) - .5, height - max(ys) - .5
+    for layer in rig.visible():
+        points = outlines[layer["id"]]
+        if layer["kind"] == "still" or not points:
+            continue
+        rest = sides(points)
+        still = [min(a, b) for a, b in zip(still, rest)]
+        if layer["kind"] == "body":
+            continue
+        for pose in poses:
+            moved = sides([rig.turn(layer, x, y, **pose) for x, y in points])
+            for side in range(4):
+                if rest[side] >= 1 and moved[side] < room[side][0]:
+                    room[side] = (moved[side], layer["id"], pose)
+    return room, still
+
+
+def _moved_stats(stats: dict, scale: float, dx: float, dy: float) -> dict:
+    """Face measurements of a figure drawn at another scale and place."""
+    def x(v):
+        return round(v * scale + dx, 2)
+
+    def y(v):
+        return round(v * scale + dy, 2)
+
+    def box(b):
+        return [x(b[0]), y(b[1]), x(b[2]), y(b[3])]
+    change = {"head": box, "ear": box, "mouth": box, "nose": lambda p: [x(p[0]), y(p[1])], "dressTop": y,
+              "mouths": lambda m: {key: box(b) for key, b in m.items()},
+              "eyes": lambda eyes: [{"cx": x(e["cx"]), "cy": y(e["cy"]), "r": round(e["r"] * scale, 2)} for e in eyes]}
+    unknown = set(stats) - set(change)
+    if unknown:
+        raise ValueError(f"Do not know how to move the measurements {sorted(unknown)}")
+    return {key: change[key](value) for key, value in stats.items()}
+
+
+def fit(source: dict, folder: Path, *, margin: float | None = None, limits=(15.0, 10.0, 16.0)) -> dict:
+    """Scale and shift that keep the figure inside the canvas in every end pose of the head.
+
+    margin is the room to leave on each side, 2 % of the canvas width unless given. Hair sway comes on
+    top of the poses measured here. The figure shrinks towards the side it stands closest to. Where the
+    canvas cuts the artwork off at rest it stays on that edge, and no room is asked for there. The scale is
+    1 when moving the figure is enough. Nothing is written; see refit.
+    """
+    size = source["canvas"]
+    margin = .02 * size[0] if margin is None else margin
+    if not 0 <= margin < min(size) / 4:
+        raise ValueError("Invalid margin")
+    outlines = _outlines(source, folder)
+
+    def place(scale, shift):
+        boxes = [dict(layer, box=[layer["box"][0] * scale + shift[0], layer["box"][1] * scale + shift[1],
+                                  layer["box"][2] * scale, layer["box"][3] * scale]) for layer in source["layers"]]
+        moved = {name: [(x * scale + shift[0], y * scale + shift[1]) for x, y in points]
+                 for name, points in outlines.items()}
+        # Only the head pose is measured, so the mouth pictures and the skin round them are left out.
+        stats = _moved_stats(source["stats"], scale, *shift)
+        rig = describe(dict(source, layers=boxes, stats=dict(stats, mouths={"M": stats["mouths"]["M"]})),
+                       folder, limits=limits)
+        return _reach(Rig(rig), moved)
+
+    def solve(scale, shift, room):
+        # Take the motion to grow with the figure. Constants in describe make that slightly wrong,
+        # so the result is measured again.
+        spans = [((room[axis][0] - shift[axis]) / scale, (size[axis] - room[axis + 2][0] - shift[axis]) / scale)
+                 for axis in (0, 1)]
+        most = [1.0]
+        for axis, (low, high) in enumerate(spans):
+            if cut[axis] and cut[axis + 2]:
+                continue
+            if cut[axis]:
+                most.append((size[axis] - margin) / high)
+            elif cut[axis + 2]:
+                most.append((size[axis] - margin) / (size[axis] - low))
+            else:
+                most.append((size[axis] - 2 * margin) / (high - low))
+        scale = 1.0 if min(most) >= 1 else math.floor(min(most) * 1000) / 1000
+        result = []
+        for axis, (low, high) in enumerate(spans):
+            near, far = max(0.0, rest[axis]), max(0.0, rest[axis + 2])
+            centre = size[axis] * (near / (near + far) if near + far else .5)
+            if cut[axis] or cut[axis + 2]:
+                result.append(size[axis] * (1 - scale) if cut[axis + 2] else 0.0)
+            else:
+                result.append(min(max(centre * (1 - scale), margin - low * scale), size[axis] - margin - high * scale))
+        return scale, [float(round(v)) for v in result] if scale == 1 else result
+
+    scale, shift = 1.0, [0.0, 0.0]
+    first, rest = place(scale, shift)
+    room, cut = first, [gap < 1 for gap in rest]
+
+    def short():
+        return [side for side in range(4) if not cut[side] and room[side][0] < margin - .5]
+    for _ in range(6):
+        if not short():
+            break
+        scale, shift = solve(scale, shift, room)
+        room, _ = place(scale, shift)
+    ends = [side for side, c in zip(SIDES, cut) if c]
+    if short() or scale < 1 and any(cut[axis] and cut[axis + 2] for axis in (0, 1)):
+        raise ValueError(f"No scale keeps {margin:g} px free: the artwork is cut off by the canvas at the "
+                         f"{' and '.join(ends) or 'no side'}. Draw the figure smaller instead")
+
+    def told(room):
+        return {side: {"room": round(r[0], 1), "layer": r[1], "pose": r[2]} for side, r in zip(SIDES, room) if r[1]}
+    return {"scale": scale, "shift": [round(v, 3) for v in shift], "margin": margin, "before": told(first),
+            "after": told(room), "cut": ends}
+
+
+def refit(runtime: Runtime, source: dict, folder: Path, output: Path, scale: float, shift) -> dict:
+    """Write the layers and source.json with every layer but the backdrop scaled and shifted."""
+    width, height = source["canvas"]
+    still = {layer["id"] for layer in describe(source, folder)["layers"] if layer["kind"] == "still"}
+    layers = []
+    for layer in source["layers"]:
+        data, box = (Path(folder) / layer["file"]).read_bytes(), layer["box"]
+        if layer["id"] not in still and (scale != 1 or any(shift)):
+            w, h, rgba = images.read_png(data)
+            left, top = box[0] * scale + shift[0], box[1] * scale + shift[1]
+            x0, y0 = max(0, math.floor(left) - 1), max(0, math.floor(top) - 1)
+            x1, y1 = (min(limit, math.ceil(edge + side * scale) + 1)
+                      for limit, edge, side in ((width, left, w), (height, top, h)))
+            if x1 <= x0 or y1 <= y0:
+                raise ValueError(f"Layer {layer['id']} leaves the canvas")
+            data = images.png(x1 - x0, y1 - y0, runtime.resample(
+                w, h, rgba, scale, left - x0, top - y0, x1 - x0, y1 - y0))
+            box = [x0, y0, x1 - x0, y1 - y0]
+        path = Path(output) / layer["file"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        layers.append(dict(layer, box=box))
+    result = dict(source, layers=layers, stats=_moved_stats(source["stats"], scale, *shift))
+    (Path(output) / "source.json").write_text(json.dumps(result))
+    return result
+
+
 def _numbers(text: str) -> list[int]:
     return [int(v) for v in text.split(",")]
+
+
+def _empty(folder: Path):
+    folder.mkdir(parents=True, exist_ok=True)
+    if any(folder.iterdir()):
+        raise SystemExit(f"{folder} is not empty")
+
+
+def check(runtime: Runtime, converted: Converted, textures, **options) -> exposure.Exposure:
+    """Look for artwork the rest pose hides at the ends and corners of the head axes, mouth closed."""
+    hair = [layer["id"] for layer in converted.rig.visible() if layer["kind"] in HAIR or layer["id"] == "crown"]
+    still = [layer["id"] for layer in converted.rig.visible() if layer["kind"] == "still"]
+    return exposure.audit(runtime, converted.model, textures,
+                          exposure.end_poses(converted.model, "yaw", "pitch", "tilt"),
+                          **{"backdrop": still, "grained": hair, **options})
 
 
 def _main():
@@ -977,6 +1157,17 @@ def _main():
                      help="render each pose from a one-pose model holding the reference positions")
     sub.add_argument("--pose", action="append", default=[], metavar="NAME:YAW,PITCH,TILT[,VISEME]",
                      help="render NAME.png at this pose and record the vertex error")
+    sub.add_argument("--check", action="store_true",
+                     help="look for artwork the rest pose hides at every end pose; write exposure.json and a marked "
+                          "picture of the worst pose of every kind, exit with 1 on a defect")
+    sub.add_argument("--baseline", type=Path, metavar="JSON", help="exposure.json of an earlier version to compare with")
+    sub = commands.add_parser("fit", help="shrink and shift the figure until the end poses stay inside the canvas")
+    sub.add_argument("library", type=Path)
+    sub.add_argument("source", type=Path, help="source.json, as for describe")
+    sub.add_argument("output", type=Path, help="new or empty folder for the layers and source.json")
+    sub.add_argument("--margin", type=float, help="px to keep free on each side, 2 %% of the width by default")
+    sub.add_argument("--limits", type=float, nargs=3, default=(15.0, 10.0, 16.0), metavar=("YAW", "PITCH", "TILT"))
+    sub.add_argument("--measure", action="store_true", help="print the room and the scale, write nothing")
     sub = commands.add_parser("compare", help="pixel statistics of renders against a reference picture")
     sub.add_argument("reference", type=Path, help="PNG holding one or more reference pictures")
     sub.add_argument("--cell", action="append", nargs=3, default=[], metavar=("X,Y", "RENDER", "DIFF"),
@@ -1008,18 +1199,26 @@ def _main():
                 for y in range(height))))
             print(json.dumps(dict(stats, render=render)), flush=True)
         return
+    if args.command == "fit":
+        source, folder = json.loads(args.source.read_text()), args.source.parent
+        result = fit(source, folder, margin=args.margin, limits=tuple(args.limits))
+        if not args.measure:
+            _empty(args.output)
+            refit(Runtime(args.library), source, folder, args.output, result["scale"], result["shift"])
+        print(json.dumps(result))
+        return
+    if args.baseline and not args.check:
+        parser.error("--baseline needs --check")
     rig = Rig(json.loads(args.rig.read_text()))
     started = time.perf_counter()
     converted = convert(rig, plain=args.plain)
     seconds = time.perf_counter() - started
     runtime = Runtime(args.library)
-    args.output.mkdir(parents=True, exist_ok=True)
-    if any(args.output.iterdir()):
-        raise SystemExit(f"{args.output} is not empty")
+    _empty(args.output)
     runtime.export(converted.model, args.output / "rig.m2d")
     data = (args.output / "rig.m2d").read_bytes()
     summary = dict(converted.summary, bytes=len(data), convert_seconds=round(seconds, 2), poses={})
-    textures = converted.load(args.rig.parent) if args.pose else None
+    textures = converted.load(args.rig.parent) if args.pose or args.check else None
     for item in args.pose:
         name, _, values = item.partition(":")
         fields = values.split(",")
@@ -1037,6 +1236,20 @@ def _main():
         print(name, summary["poses"][name]["max"], flush=True)
     (args.output / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps({k: summary[k] for k in ("deformers", "parts", "vertices", "bytes")}))
+    if args.check:
+        found = check(runtime, converted, textures)
+        report = found.report()
+        if args.baseline:
+            report["worse"] = exposure.compare(json.loads(args.baseline.read_text()), report)
+        for index in found.worst():
+            _, pixels = runtime.preview_layered(data, found.poses[index], textures)
+            name = "exposure_{yaw:g}_{pitch:g}_{tilt:g}.png".format(**found.poses[index])
+            (args.output / name).write_bytes(images.png(*rig.canvas, found.overlay(index, pixels)))
+        (args.output / "exposure.json").write_text(json.dumps(report, indent=1))
+        for issue in found.issues + [dict(item, level="worse") for item in report.get("worse", ())]:
+            print(json.dumps(issue), flush=True)
+        if any(issue["level"] == "defect" for issue in found.issues):
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

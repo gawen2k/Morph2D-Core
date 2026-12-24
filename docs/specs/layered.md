@@ -67,6 +67,8 @@ report = audit(renderer, model, [View(frames[i], i / 30) for i in (0, 15, 30, 60
 rig.export_scene(rt, Path("build/out_scene"), model, frames, 30)
 ```
 
+`audit`은 메시의 변형을 본다. 움직일 때 가려져 있던 잘린 가장자리, 단색으로 메운 면, 파츠 사이의 틈이 드러나는지는 [드러난 그림 검사](exposure.md)로 확인한다. `exposure.audit(runtime, model, renderer.textures, poses)`로 부른다.
+
 머리카락과 옷감의 물리 계산은 [`<morph2d/dynamics.hpp>`](../../include/morph2d/dynamics.hpp)의 `Chain` 하나로 C++ 앱에서도 쓸 수 있다. 재질의 일곱 값은 `authoring.materials.Material`과 같다.
 
 [C++ 씬 테스트](../../tests/scene.cpp) · [Python 파이프라인 및 독립 재생 비교](../../tests/test_authoring_layered.py)

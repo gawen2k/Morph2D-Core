@@ -177,6 +177,21 @@ def bounds(width: int, height: int, rgba: bytes, *, threshold: int = 0) -> tuple
     return x0, y0, x1 - x0, y1 - y0
 
 
+def outline(width: int, height: int, rgba: bytes, *, threshold: int = 40, step: int = 6) -> list[tuple[int, int]]:
+    """Outermost pixels with alpha > threshold on every step-th row and column."""
+    if min(width, height, step) <= 0 or len(rgba) != width * height * 4:
+        raise ValueError("Invalid RGBA dimensions")
+    ink = rgba[3::4].translate(bytes(v > threshold for v in range(256)))
+    points = set()
+    for line, across in ((height, True), (width, False)):
+        for i in {*range(0, line, step), line - 1}:
+            row = ink[i * width:(i + 1) * width] if across else ink[i::width]
+            first, last = row.find(1), row.rfind(1)
+            if first >= 0:
+                points |= {(first, i), (last, i)} if across else {(i, first), (i, last)}
+    return sorted(points)
+
+
 def compose(width: int, height: int, layers) -> bytes:
     """Composite straight RGBA8 layers bottom-to-top using Porter-Duff source-over."""
     expected = width * height * 4

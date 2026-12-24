@@ -1,3 +1,4 @@
+#include "bridge.hpp"
 #include "frame.hpp"
 #include "morph2d/dynamics.hpp"
 #include "morph2d/motion.hpp"
@@ -5,9 +6,6 @@
 #include "../examples/poses.hpp"
 
 #include <cmath>
-
-// The callback borrows both buffers until it returns. No allocator crosses the ABI.
-using Receive = void (*)(const char*, const void*, std::size_t);
 
 static int preview(const char* bytes, std::size_t size, const char* const* ids,
                    const double* values, std::size_t count, Receive receive,
@@ -32,13 +30,6 @@ extern "C" int morph2d_preview_many(const char* bytes, std::size_t size, const c
                                     const double* values, std::size_t count, Receive receive) noexcept {
     return preview(bytes,size,ids,values,count,receive,{});
 }
-
-struct LayeredBuffer {
-    const std::uint8_t* data;
-    std::size_t size;
-    int width;
-    int height;
-};
 
 extern "C" int morph2d_layered(const char* bytes, std::size_t size, const char* const* ids,
                                const double* values, std::size_t count, Receive receive,

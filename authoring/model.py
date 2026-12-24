@@ -221,6 +221,23 @@ class Runtime:
         paint.restype = ct.c_int
         return self._run_preview(paint, data, parameters, bool(pixel_art), buffers, len(textures))
 
+    def resample(self, width: int, height: int, rgba: bytes, scale: float, left: float, top: float,
+                 out_width: int, out_height: int) -> bytes:
+        """Draw a straight RGBA8 picture at a scale (Lanczos, premultiplied) onto an empty one.
+
+        left and top say where the corner of the scaled picture falls; they need not be whole pixels.
+        """
+        if not isinstance(rgba, bytes) or len(rgba) != width * height * 4 or min(out_width, out_height) < 1:
+            raise ValueError("Invalid picture dimensions")
+        run = self._lib.morph2d_resample
+        run.argtypes = [ct.POINTER(_LayeredBuffer), ct.c_double, ct.c_double, ct.c_double, ct.c_int, ct.c_int,
+                        ct.c_char_p]
+        run.restype = ct.c_int
+        out = ct.create_string_buffer(out_width * out_height * 4)
+        if run(_LayeredBuffer(rgba, len(rgba), width, height), scale, left, top, out_width, out_height, out):
+            raise ValueError("Invalid scale, position or dimensions")
+        return out.raw
+
     def _run_preview(self, function, data, parameters, *extra):
         result = []
 
