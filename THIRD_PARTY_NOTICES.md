@@ -16,3 +16,6 @@ contains source and example data. It does not bundle either runtime.
   [Emscripten toolchain](https://emscripten.org/docs/introducing_emscripten/emscripten_license.html).
   For a compiled viewer, review the notices for the runtime and libraries
   included by the toolchain version and build settings you use.
+- `authoring/parallax_page.py` can decode WebP layers with a separately installed
+  [libwebp](https://chromium.googlesource.com/webm/libwebp/+/refs/heads/main/COPYING)
+  (BSD 3-Clause). It is loaded at run time and is not bundled.

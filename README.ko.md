@@ -2,7 +2,12 @@
 
 [English](README.md)
 
-**[▶ 실시간 인터랙티브 데모 — E3 표정 비교](https://gawen2k.github.io/Morph2D-Core/)** — 브라우저에서 WebAssembly로 직접 재생 (English / 한국어).
+**[▶ 실시간 데모 — 말하는 초상](https://gawen2k.github.io/Morph2D-Core/?lang=ko)** — 초상 세 개가 브라우저에서 고개를 돌리고, 시선을 옮기고, 말하고, 표정을 바꾼다 (English / 한국어).
+
+- **E3**는 이미지 생성 단계부터 [리깅용 원화 그리기 스킬](docs/llm-skills/artwork-draw.md)을 사용해 레이어별로 그렸다.
+- **D1**과 **G3**는 완성된 원화를 [원화 분리 스킬](docs/llm-skills/artwork-split.md)로 분해해 만들었다.
+
+이 페이지는 자체 WebGL2 미리보기 플레이어를 쓴다. [이전 데모](https://gawen2k.github.io/Morph2D-Core/expressions/)는 E3의 표정을 WebAssembly로 재생해 비교한다.
 
 Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수하는 범용 2D 애니메이션 프로젝트다.
 
@@ -10,11 +15,35 @@ Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과
 - **피드백** — LLM이 자세별 렌더링과 수치 검증 결과를 비교하며 모델을 다듬는다.
 - **재생** — C++20 런타임이 제작 환경 없이 완성된 모델을 실행한다.
 
-[모델 v1](docs/specs/model-v1.md)은 단일 파라미터로 텍스처 메시를 변형한다. [깃발 예제](examples/flag.m2d)는 Python에서 만든 모델을 C++20 플레이어로 재생하고 다섯 자세의 좌표와 RGBA를 비교한다. [빌드와 검증](docs/dev/setup.md)을 참고한다. [부분 수정과 복구](docs/specs/authoring.md)로 천만 수정하고 이전 버전을 복원할 수 있다. [Godot 예제](docs/dev/godot.md)는 Linux ARM64에서 검증했다. [모델 v2](docs/specs/model-v2.md)에서는 [깃대 회전과 천의 휘어짐](examples/hierarchy.m2d)을 두 축으로 제어한다.
+[모델 v1](docs/specs/model-v1.md)은 단일 파라미터로 텍스처 메시를 변형한다. [깃발 예제](examples/flag.m2d)는 Python에서 만든 모델을 C++20 플레이어로 재생하고 다섯 자세의 좌표와 RGBA를 비교한다. [빌드와 검증](docs/dev/setup.md)을 참고한다. [부분 수정과 복구](docs/specs/authoring.md)로 천만 수정하고 이전 버전을 복원할 수 있다. [Godot 예제](docs/dev/godot.md)는 Linux ARM64에서 검증했다. [모델 v2](docs/specs/model-v2.md)에서는 [깃대 회전과 천의 휘어짐](examples/hierarchy.m2d)을 두 축으로 제어한다. [모델 v3](docs/specs/model-v3.md)에는 두 축 키 디포머와 불투명도 키가 있고 디포머 256개, 파일 32 MiB까지 쓸 수 있다.
 
 [자세 진단·모션·리깅](docs/specs/playback.md)으로 결함을 수정하고 방향별 시트를 출력한다. [SDK 설치와 재생 예제](docs/dev/playback.md)에는 독립 C++ 앱, 대화와 달리기, Godot 확장과 단일 HTML 재생 절차가 있다.
 
 이 공개판에는 범용 런타임과 제작 도구, 예제 소스가 들어 있다.
+
+## 초상 스킬
+
+코딩 에이전트가 그림에서 움직이는 초상까지 만드는 절차다. Claude(`.claude/skills`), Codex(`.agents/skills`), Grok(`.grok/skills`)용 진입 파일이 있다. 절차는 한국어, 이미지 생성 지시문은 영어다.
+
+| 스킬 | 쓰는 때 | 결과 |
+| --- | --- | --- |
+| [리깅용 원화 그리기](docs/llm-skills/artwork-draw.md) ([지시문](docs/llm-skills/artwork-draw-prompts.md)) | 인물을 새로 만들거나 다시 그려도 될 때 | 뒷머리, 얼굴, 정수리, 앞가닥을 온전한 조각으로 생성 |
+| [원화 분리](docs/llm-skills/artwork-split.md) ([지시문](docs/llm-skills/artwork-split-prompts.md)) | 있는 그림의 모양을 그대로 지켜야 할 때 | 원화를 레이어로 나누고 가려진 곳은 보조 그림으로 채움 |
+
+스킬은 순서, 수치, 검사 방법을 적은 문서다. 레이어를 자르고 다듬는 자동 도구는 저장소에 없다. 리깅용 원화 그리기는 초상 하나로만 끝까지 시험했다.
+
+[시차 초상 변환기](docs/specs/parallax.md)는 완성한 레이어를 고개 좌우·상하·기울임과 입 모양이 있는 v3 모델로 바꾼다. 데모 페이지의 인물도 읽을 수 있다. 아래 빌드의 제작 라이브러리와 libwebp가 필요하다.
+
+```sh
+cmake -S . -B build/author -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DMORPH2D_AUTHORING=ON -DPython3_EXECUTABLE="$(command -v python3)"
+cmake --build build/author
+curl -L https://gawen2k.github.io/Morph2D-Core/ -o build/demo.html
+python3 -m authoring.parallax_page build/demo.html E3 build/e3
+python3 -m authoring.parallax describe build/e3/source.json build/e3/rig.json
+python3 -m authoring.parallax convert build/author/libmorph2d_authoring.so build/e3/rig.json build/e3-model \
+  --pose rest:0,0,0 --pose turn:15,-10,16
+```
 
 ## 빌드와 첫 재생
 

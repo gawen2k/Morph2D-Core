@@ -9,6 +9,11 @@ from pathlib import Path
 
 Number = int | float
 Point = tuple[Number, Number]
+# Versions 1 and 2 stop here; version 3 allows 256 deformers and 32 MiB.
+LEGACY_DEFORMERS = 64
+LEGACY_BYTES = 8 * 1024 * 1024
+MAX_DEFORMERS = 256
+MAX_BYTES = 32 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -37,6 +42,8 @@ class Sample:
     degrees: Number
     pivot: Point
     offsets: list[Point] = field(default_factory=list)
+    # Key on the deformer's second axis. Samples run row by row: every first-axis key for one second key.
+    second: Number | None = None
 
 
 @dataclass
@@ -47,6 +54,7 @@ class Deformer:
     samples: list[Sample]
     # Columns, rows, left, top, width, height in the undeformed canvas.
     grid: tuple[int, int, Number, Number, Number, Number] | None = None
+    second: str | None = None
 
 
 @dataclass
@@ -58,6 +66,9 @@ class Binding:
     order: int | None = None
     axis: str | None = None
     switches: list[tuple[Number, str, int]] = field(default_factory=list)
+    # Opacity keys (value, opacity) on their own axis multiply the constant opacity.
+    fade_axis: str | None = None
+    fades: list[tuple[Number, Number]] = field(default_factory=list)
 
 
 @dataclass
@@ -71,6 +82,14 @@ class Model:
     bindings: list[Binding] = field(default_factory=list)
 
     def encode(self) -> bytes:
+        """Write the lowest version that can hold the model, so earlier files stay byte-identical."""
+        if (len(self.deformers) > LEGACY_DEFORMERS or any(node.second is not None for node in self.deformers)
+                or any(b.fade_axis is not None or b.fades for b in self.bindings)):
+            return self._encode(3)
+        data = self._encode(2 if self.axes or self.deformers or self.bindings else 1)
+        return self._encode(3) if len(data) > LEGACY_BYTES else data
+
+    def _encode(self, version: int) -> bytes:
         def identifier(name):
             if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
                 raise ValueError(f"Invalid identifier {name!r}")
@@ -105,8 +124,8 @@ class Model:
                     raise ValueError(f"Expected one offset per vertex in {part.id}")
                 lines.append("key " + numbers([key], 1) + "  " +
                              "  ".join(numbers(point, 2) for point in offsets))
-        if self.axes or self.deformers or self.bindings:
-            lines[0] = "morph2d 2"
+        if version > 1:
+            lines[0] = f"morph2d {version}"
             lines.append(f"axes {len(self.axes)}")
             for axis, lo, default, hi, mode in self.axes:
                 if mode not in ("clamp", "wrap"):
@@ -119,12 +138,22 @@ class Model:
                 count = 0 if node.grid is None else node.grid[0] * node.grid[1]
                 if node.grid is not None and (node.grid[0] < 2 or node.grid[1] < 2):
                     raise ValueError("Expected at least 2 by 2 control points")
-                lines.append(f"deformer {identifier(node.id)} {parent} {identifier(node.axis)} "
-                             f"{grid} {len(node.samples)}")
+                axis, counts = identifier(node.axis), str(len(node.samples))
+                if any((node.second is None) != (sample.second is None) for sample in node.samples):
+                    raise ValueError(f"Expected a second key on every sample of {node.id} or on none")
+                if version > 2:
+                    axis += " ." if node.second is None else f" {identifier(node.second)}"
+                if node.second is not None:
+                    rows = 1 + sum(a.second != b.second for a, b in zip(node.samples, node.samples[1:]))
+                    if not node.samples or len(node.samples) % rows:
+                        raise ValueError(f"Expected the same first-axis keys in every row of {node.id}")
+                    counts = f"{len(node.samples) // rows} {rows}"
+                lines.append(f"deformer {identifier(node.id)} {parent} {axis} {grid} {counts}")
                 for sample in node.samples:
                     if len(sample.offsets) != count:
                         raise ValueError(f"Expected {count} grid offsets in {node.id}")
-                    fields = [numbers((sample.value, sample.degrees), 2), numbers(sample.pivot, 2)]
+                    keys = (sample.value,) if sample.second is None else (sample.value, sample.second)
+                    fields = [numbers((*keys, sample.degrees), len(keys) + 1), numbers(sample.pivot, 2)]
                     fields.extend(numbers(point, 2) for point in sample.offsets)
                     lines.append("sample " + " ".join(fields))
             lines.append(f"bindings {len(self.bindings)}")
@@ -134,10 +163,14 @@ class Model:
                 mask = "." if b.mask is None else identifier(b.mask)
                 axis = self.parameter[0] if b.axis is None else b.axis
                 props = numbers((b.opacity, order.get(b.part, 0) if b.order is None else b.order), 2)
+                if (b.fade_axis is None) != (not b.fades):
+                    raise ValueError(f"Expected a fade axis together with fade keys in {b.part}")
+                fade = "" if version < 3 else f" {identifier(b.fade_axis)} {len(b.fades)}" if b.fades else " . 0"
                 lines.append(f"bind {identifier(b.part)} {node} {mask} {props} "
-                             f"{identifier(axis)} {len(b.switches)}")
+                             f"{identifier(axis)} {len(b.switches)}{fade}")
                 for value, texture, layer in b.switches:
                     lines.append(f"switch {numbers([value], 1)} {identifier(texture)} {numbers([layer], 1)}")
+                lines.extend(f"fade {numbers(key, 2)}" for key in b.fades)
         return ("\n".join(lines) + "\n").encode("ascii")
 
 
@@ -145,6 +178,11 @@ class ModelError(ValueError):
     def __init__(self, diagnostic):
         self.diagnostic = diagnostic
         super().__init__(diagnostic)
+
+
+class _LayeredBuffer(ct.Structure):
+    _fields_ = [("data", ct.c_char_p), ("size", ct.c_size_t),
+                ("width", ct.c_int), ("height", ct.c_int)]
 
 
 class Runtime:
@@ -161,6 +199,29 @@ class Runtime:
         return self.preview_many(data, {parameter: value})
 
     def preview_many(self, data: bytes, parameters: dict[str, Number]) -> tuple[dict, bytes]:
+        return self._run_preview(self._preview, data, parameters)
+
+    def preview_layered(self, data: bytes, parameters: dict[str, Number],
+                        textures: list[tuple[int, int, bytes]] | tuple[tuple[int, int, bytes], ...],
+                        *, pixel_art: bool = False) -> tuple[dict, bytes]:
+        """Preview any model with caller-supplied straight RGBA8 external textures."""
+        if not textures:
+            raise ValueError("Expected at least one external texture")
+        for width, height, rgba in textures:
+            if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+                raise ValueError("Invalid external texture dimensions")
+            if not isinstance(rgba, bytes) or len(rgba) != width * height * 4:
+                raise ValueError("Expected tightly packed RGBA8 bytes matching dimensions")
+        buffers = (_LayeredBuffer * len(textures))(
+            *(_LayeredBuffer(rgba, len(rgba), width, height) for width, height, rgba in textures)
+        )
+        paint = self._lib.morph2d_layered
+        paint.argtypes = [*self._preview.argtypes, ct.c_bool,
+                          ct.POINTER(_LayeredBuffer), ct.c_size_t]
+        paint.restype = ct.c_int
+        return self._run_preview(paint, data, parameters, bool(pixel_art), buffers, len(textures))
+
+    def _run_preview(self, function, data, parameters, *extra):
         result = []
 
         @self._receive
@@ -172,7 +233,7 @@ class Runtime:
         count = len(parameters)
         names = (ct.c_char_p * count)(*(key.encode("ascii") for key in parameters))
         values = (ct.c_double * count)(*parameters.values())
-        if self._preview(data, len(data), names, values, count, receive) or not result:
+        if function(data, len(data), names, values, count, receive, *extra) or not result:
             raise RuntimeError("Native preview failed")
         header, pixels = result[0]
         info = json.loads(header)

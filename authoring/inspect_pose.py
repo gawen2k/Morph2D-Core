@@ -27,6 +27,10 @@ class Frame:
     issues: list
     frame: int
 
+    def drawn(self):
+        """Parts that leave ink in this pose. A part faded out to nothing has no visible defect."""
+        return {part["id"] for part in self.info["parts"] if part.get("opacity") != 0}
+
     def report(self, code, part, position, actual, limit, **detail):
         self.issues.append(dict(code=code, part=part, frame=self.frame, time=self.view.time,
                                 parameters=self.view.values, position=position, actual=actual,
@@ -45,8 +49,11 @@ def inspect(runtime, model, views, seams=(), min_area=.1, gap=.01, jump=None):
         frame = Frame(view, info, rgba, [], index)
         frames.append(frame)
         points = {p["id"]: p["vertices"] for p in info["parts"]}
+        seen = frame.drawn()
         w, h = model.canvas
         for name, vertices in points.items():
+            if name not in seen:
+                continue
             part = parts[name]
             for i, tri in enumerate(part.triangles):
                 rest = _area(_edges([part.vertices[j] for j in tri]))
@@ -62,7 +69,7 @@ def inspect(runtime, model, views, seams=(), min_area=.1, gap=.01, jump=None):
                         frame.report("jump", name, b, dist(a, b), jump, vertices=[i])
         for a, i, b, j in seams:
             x, y = points[a][i], points[b][j]
-            if dist(x, y) > gap:
+            if {a, b} <= seen and dist(x, y) > gap:
                 frame.report("gap", a, x, dist(x, y), gap, vertices=[i], peer=[b, j])
         for (x, y), limit in view.alpha_limits.items():
             if not (0 <= x < w and 0 <= y < h):
@@ -84,7 +91,7 @@ def inspect(runtime, model, views, seams=(), min_area=.1, gap=.01, jump=None):
                 excluded[name] = other.encode()
             if runtime.preview_many(excluded[name], view.values)[1] == rgba:
                 frame.report("occluded", name, points[name][0], 0, 1)
-        previous = points
+        previous = {name: vertices for name, vertices in points.items() if name in seen}
     if not frames:
         raise ValueError("No sample poses")
     return frames
@@ -97,10 +104,10 @@ def grid_changes(model, reference):
         if old.grid != node.grid:
             raise ValueError("Grid topology changed")
         for key in node.samples:
-            prior = next(k for k in old.samples if k.value == key.value)
+            prior = next(k for k in old.samples if (k.value, k.second) == (key.value, key.second))
             for i, offset in enumerate(prior.offsets):
                 if offset != key.offsets[i]:
-                    yield [SetGrid(node.id, key.value, i, offset)]
+                    yield [SetGrid(node.id, key.value, i, offset, key.second)]
 
 
 def repair(project, base, views, proposals, budget=16, **limits):

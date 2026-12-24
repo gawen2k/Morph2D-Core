@@ -1,4 +1,5 @@
 #include "morph2d/model.hpp"
+#include "angle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,28 +39,66 @@ struct Transform {
     }
 };
 
-Transform sample(const Deformer& node, const Axis& axis, double x) {
-    const auto& keys = node.keys;
-    auto it = std::ranges::upper_bound(keys, x, {}, &TransformKey::value);
-    auto* a = it == keys.begin() ? &keys.front() : &*(it - 1);
-    auto* b = it == keys.end() ? &keys.back() : &*it;
+struct Span {
+    std::size_t a, b;
+    double t;
+};
+
+// Neighbouring keys around x among count increasing values. A wrap axis also joins the last key to the first.
+template<class Value>
+Span span(std::size_t count, const Axis& axis, double x, Value value) {
+    std::size_t upper = 0;
+    while (upper < count && value(upper) <= x) ++upper;
+    std::size_t a = upper ? upper - 1 : 0, b = upper < count ? upper : count - 1;
     double t = 0;
-    if (axis.periodic && (it == keys.begin() || it == keys.end())) {
-        a = &keys.back();
-        b = &keys.front();
-        const double tail = axis.maximum - a->value;
-        const double gap = tail + (b->value - axis.minimum);
-        t = (it == keys.begin() ? tail + (x - axis.minimum) : x - a->value) / gap;
+    if (axis.periodic && (upper == 0 || upper == count)) {
+        a = count - 1;
+        b = 0;
+        const double tail = axis.maximum - value(a);
+        const double gap = tail + (value(b) - axis.minimum);
+        t = (upper == 0 ? tail + (x - axis.minimum) : x - value(a)) / gap;
     } else if (a != b) {
-        t = (x - a->value) / (b->value - a->value);
+        t = (x - value(a)) / (value(b) - value(a));
     }
-    double degrees = a->degrees + t * std::remainder(b->degrees - a->degrees, 360.);
-    double angle = std::remainder(degrees, 360.) * std::numbers::pi / 180.;
-    Transform result{node, mix(a->pivot, b->pivot, t), std::cos(angle), std::sin(angle), {}};
-    result.grid.reserve(a->offsets.size());
+    return {a, b, t};
+}
+
+Transform sample(const Deformer& node, const std::vector<Axis>& axes, const std::vector<double>& values) {
+    const std::size_t lines = std::max<std::size_t>(1, node.second_keys.size());
+    const std::size_t count = node.keys.size() / lines;
+    const auto first = span(count, axes[node.axis], values[node.axis],
+                            [&](std::size_t i) { return node.keys[i].value; });
+    Span second{0, 0, 0};
+    if (node.second >= 0)
+        second = span(lines, axes[node.second], values[node.second],
+                      [&](std::size_t i) { return node.second_keys[i]; });
+    // One-axis files keep the plain remainder, so their poses stay the same to the last bit.
+    auto way = [&](double from, double to) {
+        return node.second < 0 ? std::remainder(to - from, 360.) : shorter_way(from, to);
+    };
+    // Each row is mixed along the first axis, then the two rows along the second.
+    const auto* a = &node.keys[second.a * count + first.a];
+    const auto* b = &node.keys[second.a * count + first.b];
+    const double corner = a->degrees;
+    double degrees = corner + first.t * way(corner, b->degrees);
+    Point pivot = mix(a->pivot, b->pivot, first.t);
+    std::vector<Point> grid;
+    grid.reserve(a->offsets.size());
     for (std::size_t i = 0; i < a->offsets.size(); ++i)
-        result.grid.push_back(mix(a->offsets[i], b->offsets[i], t));
-    return result;
+        grid.push_back(mix(a->offsets[i], b->offsets[i], first.t));
+    if (second.a != second.b) {
+        a = &node.keys[second.b * count + first.a];
+        b = &node.keys[second.b * count + first.b];
+        // The second row starts where the way along the edge from the first corner ends. Taking the
+        // shorter way between the two mixed angles instead could change side within the cell.
+        const double other = corner + way(corner, a->degrees) + first.t * way(a->degrees, b->degrees);
+        degrees = std::lerp(degrees, other, second.t);
+        pivot = mix(pivot, mix(a->pivot, b->pivot, first.t), second.t);
+        for (std::size_t i = 0; i < grid.size(); ++i)
+            grid[i] = mix(grid[i], mix(a->offsets[i], b->offsets[i], first.t), second.t);
+    }
+    double angle = std::remainder(degrees, 360.) * std::numbers::pi / 180.;
+    return {node, pivot, std::cos(angle), std::sin(angle), std::move(grid)};
 }
 
 } // namespace
@@ -104,7 +143,7 @@ std::optional<Diagnostic> Instance::set(std::string_view id, double value) {
 Pose Instance::evaluate() const {
     std::vector<Transform> transforms;
     for (const auto& node : model_->deformers)
-        transforms.push_back(sample(node, model_->axes[node.axis], values_[node.axis]));
+        transforms.push_back(sample(node, model_->axes, values_));
 
     Pose pose;
     for (const auto& part : model_->parts) {
@@ -130,13 +169,19 @@ Pose Instance::evaluate() const {
 
 Draw Instance::appearance(std::size_t index) const {
     const auto& p = model_->parts.at(index);
+    double opacity = p.opacity;
+    if (!p.fades.empty()) {
+        auto [a, b, t] = span(p.fades.size(), model_->axes[p.fade_axis], values_[p.fade_axis],
+                              [&](std::size_t i) { return p.fades[i].value; });
+        opacity *= std::lerp(p.fades[a].opacity, p.fades[b].opacity, t);
+    }
     auto it = std::ranges::upper_bound(p.switches, values_[p.axis], {}, &Switch::value);
     if (it == p.switches.begin()) {
-        if (!model_->axes[p.axis].periodic || p.switches.empty()) return {index, p.texture, p.order};
+        if (!model_->axes[p.axis].periodic || p.switches.empty()) return {index, p.texture, p.order, opacity};
         it = p.switches.end();
     }
     --it;
-    return {index, it->texture, it->order};
+    return {index, it->texture, it->order, opacity};
 }
 
 std::vector<Draw> Instance::draw_order() const {

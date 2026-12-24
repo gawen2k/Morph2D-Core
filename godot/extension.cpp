@@ -70,7 +70,7 @@ public:
             return message("error", {"io", "model", "path", path.utf8().get_data(), "readable file"});
         auto length = file->get_length();
         if (length > morph2d::Model::max_bytes)
-            return message("error", {"too_large", "model", "bytes", std::to_string(length), "<= 8388608"});
+            return message("error", {"too_large", "model", "bytes", std::to_string(length), "<= " + std::to_string(morph2d::Model::max_bytes)});
         auto bytes = file->get_buffer(length);
         if (!length || uint64_t(bytes.size()) != length)
             return message("error", {"io", "model", "bytes", std::to_string(bytes.size()), "complete model"});
@@ -160,7 +160,7 @@ public:
             draw["vertices"] = points(pose[i]);
             draw["uv"] = points(part.uv);
             draw["texture"] = textures[item.texture];
-            draw["opacity"] = part.opacity;
+            draw["opacity"] = item.opacity;
             PackedInt32Array indices;
             for (auto tri : part.triangles)
                 for (int j : tri) indices.push_back(j);
