@@ -24,6 +24,8 @@ Morph2D는 Python 제작 도구를 갖춘 범용 2D 메시 애니메이션 엔�
 
 이 공개판에는 범용 런타임과 제작 도구, 예제 소스가 들어 있다.
 
+**코딩 에이전트로 쓸 때**는 [AGENTS.md](AGENTS.md)를 먼저 읽게 한다. 요청마다 볼 문서와 도구, 그대로 실행되는 예제, 검사 방법과 한계가 영어로 정리되어 있다. Claude Code는 [CLAUDE.md](CLAUDE.md)로 같은 내용을 읽는다.
+
 ### 초상 스킬
 
 코딩 에이전트가 그림에서 움직이는 초상까지 만드는 절차다. Claude(`.claude/skills`), Codex(`.agents/skills`), Grok(`.grok/skills`)용 진입 파일이 있다. 절차 문서와 [조립 도구](docs/specs/assemble.md) 설명은 한국어와 [영어](#portrait-skills)로 있고 이미지 생성 지시문은 영어다. 절차 문서가 가리키는 다른 명세는 한국어로만 있다.
@@ -110,6 +112,8 @@ Morph2D is a general-purpose 2D mesh animation engine with Python authoring tool
 The [v1 model format](docs/specs/model-v1.md) deforms a textured mesh using one parameter. The [v2 format](docs/specs/model-v2.md) adds multiple axes and hierarchical deformers. The [v3 format](docs/specs/model-v3.md) adds deformers keyed on two axes, opacity keys, up to 256 deformers and 32 MiB files. Try the [flag](examples/flag.m2d) and [hierarchy](examples/hierarchy.m2d) examples to see the first two formats in action. The flag is a model made in Python and played by the C++20 player, with coordinates and RGBA compared in five poses. The hierarchy example controls the turn of a flagpole and the bend of its cloth on two axes.
 
 This public edition contains the general-purpose runtime, the authoring tools and the example sources.
+
+**Working with a coding agent?** Have it read [AGENTS.md](AGENTS.md) first. It lists the document and tool for each kind of request, an example that runs as it is, the checks and the limits. Claude Code reads the same guide through [CLAUDE.md](CLAUDE.md).
 
 ## Portrait skills
 
