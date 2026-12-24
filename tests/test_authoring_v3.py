@@ -9,8 +9,10 @@ from pathlib import Path
 from authoring import model as format
 from authoring.hierarchy import hierarchy
 from authoring.inspect_pose import View, grid_changes, inspect
+from authoring.layered import RootControl
 from authoring.model import Binding, Deformer, Model, ModelError, Part, Runtime, Sample
 from authoring.project import Project, SetGrid
+from authoring.quality import Clearance, audit
 
 SQUARE = ([(0, 0, 0, 0), (4, 0, 1, 0), (4, 4, 1, 1), (0, 4, 0, 1)], [(0, 1, 2), (0, 2, 3)])
 
@@ -125,16 +127,34 @@ class VersionThreeTests(unittest.TestCase):
                     deformers=[Deformer("g", None, "fold", fold, (2, 2, 0, 0, 4, 4))],
                     bindings=[Binding("p1", "g", fade_axis="show", fades=[(0, 0), (1, 1)])])
         limits = dict(seams=[("p0", 0, "p1", 0)], jump=5)
+        extra = dict(contacts=[Clearance(("p1", 0), ("p0", 0), (1, 0), 0)], pins=[(("p1", 0), (0, 0), 1)])
 
         def codes(frames):
             return [{issue["code"] for issue in frame.issues} for frame in frames]
         shown = [View({"fold": 0}), View({"fold": 1})]
         self.assertEqual(codes(inspect(self.runtime, rig, shown, **limits)), [set(), {"flip", "jump", "gap"}])
+        self.assertEqual(codes(audit(self.runtime, rig, shown, **extra, **limits)),
+                         [set(), {"flip", "jump", "gap", "contact", "drift", "stretch"}])
         faded = [View({"fold": 0}), View({"fold": 1, "show": 0}), View({"fold": 0})]
         self.assertEqual(codes(inspect(self.runtime, rig, faded, **limits)), [set()] * 3)
+        self.assertEqual(codes(audit(self.runtime, rig, faded, **extra, **limits)), [set()] * 3)
         # A part that the view asks for still has to be seen.
         wanted = inspect(self.runtime, rig, [View({"show": 0}, visible=("p1",))])
         self.assertEqual(codes(wanted), [{"occluded"}])
+
+    def test_wrap_root_drops_the_closing_key_of_every_row(self):
+        samples = [Sample(a, a + 10 * b, (2, 2), second=b) for b in (0, 1) for a in (0, 120, 240, 360)]
+        root = Deformer("g", None, "spin", samples, second="lift")
+        closed = RootControl("spin", root, 0, 0, 360, "wrap").compile()
+        self.assertEqual([(s.value, s.second) for s in closed.samples],
+                         [(a, b) for b in (0, 1) for a in (0, 120, 240)])
+        textures, parts = layers("ffffffff")
+        rig = Model((4, 4), ("lift", 0, 0, 1), textures, parts, axes=[("spin", 0, 0, 360, "wrap")],
+                    deformers=[closed], bindings=[Binding("p0", "g")])
+        self.runtime.preview_many(rig.encode(), {"spin": 300, "lift": 0.5})
+        samples[-1].degrees += 5
+        with self.assertRaises(ValueError):
+            RootControl("spin", root, 0, 0, 360, "wrap").compile()
 
     def test_projects_store_and_edit_the_new_fields(self):
         rig = self.lattice()

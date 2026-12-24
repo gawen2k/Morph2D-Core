@@ -6,7 +6,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(morph2d STATIC src/model.cpp src/motion.cpp src/evaluate.cpp src/render.cpp src/scene.cpp)
+add_library(morph2d STATIC src/model.cpp src/motion.cpp src/evaluate.cpp src/render.cpp
+            src/dynamics.cpp src/scene.cpp)
 target_include_directories(morph2d PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 target_compile_features(morph2d PUBLIC cxx_std_20)
 set_target_properties(morph2d PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -18,6 +19,8 @@ set_target_properties(morph2d_frame PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_executable(morph2d_player examples/player.cpp)
 target_link_libraries(morph2d_player PRIVATE morph2d_frame)
+add_executable(morph2d_scene examples/scene.cpp)
+target_link_libraries(morph2d_scene PRIVATE morph2d)
 
 option(MORPH2D_AUTHORING "Build the optional ctypes bridge" OFF)
 if(MORPH2D_AUTHORING)
@@ -46,6 +49,7 @@ if(BUILD_TESTING AND MORPH2D_AUTHORING AND Python3_EXECUTABLE)
     add_test(NAME authoring_revisions COMMAND "${CMAKE_COMMAND}" -E env
         "MORPH2D_LIBRARY=$<TARGET_FILE:morph2d_authoring>"
         "MORPH2D_PLAYER=$<TARGET_FILE:morph2d_player>"
+        "MORPH2D_SCENE=$<TARGET_FILE:morph2d_scene>"
         "${Python3_EXECUTABLE}" -m unittest discover -s tests -p "test_authoring*.py")
     set_tests_properties(authoring_revisions PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
@@ -59,7 +63,7 @@ include(GNUInstallDirs)
 install(TARGETS morph2d EXPORT Morph2DTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(EXPORT Morph2DTargets FILE Morph2DConfig.cmake NAMESPACE Morph2D::
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Morph2D)
-install(TARGETS morph2d_player RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS morph2d_player morph2d_scene RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY include/morph2d DESTINATION include)
 install(FILES LICENSE NOTICE THIRD_PARTY_NOTICES.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/morph2d)

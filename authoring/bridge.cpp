@@ -1,4 +1,5 @@
 #include "frame.hpp"
+#include "morph2d/dynamics.hpp"
 #include "morph2d/motion.hpp"
 #include "morph2d/scene.hpp"
 #include "../examples/poses.hpp"
@@ -54,6 +55,26 @@ extern "C" int morph2d_layered(const char* bytes, std::size_t size, const char* 
         return preview(bytes, size, ids, values, count, receive, [&](const morph2d::Instance& pose) {
             return morph2d::render_layered(pose, ext, {pixel_art});
         });
+    } catch (...) {
+        return -1;
+    }
+}
+
+// Seven material coefficients and six values per 120 Hz tick.
+extern "C" int morph2d_chain(const double* material, const double* samples, std::size_t count,
+                             double* result) noexcept {
+    if (!material || !samples || !result || count>28801) return -1;
+    try {
+        morph2d::Material m{material[0],material[1],material[2],material[3],
+                            material[4],material[5],material[6]};
+        morph2d::Chain chain;
+        for (std::size_t i=0; i<count; ++i) {
+            auto p = samples+6*i;
+            chain.step(m,p[0],p[1],{p[2],p[3]},{p[4],p[5]});
+            result[2*i] = chain.middle.x;
+            result[2*i+1] = chain.tip.x;
+        }
+        return 0;
     } catch (...) {
         return -1;
     }
