@@ -6,8 +6,9 @@
 
 - **E3**는 이미지 생성 단계부터 [리깅용 원화 그리기 스킬](docs/llm-skills/artwork-draw.md)을 사용해 레이어별로 그렸다.
 - **D1**과 **G3**는 완성된 원화를 [원화 분리 스킬](docs/llm-skills/artwork-split.md)로 분해해 만들었다.
+- **목소리:** 한국어 대사는 오픈소스 한국어 음성 합성 모델인 [풀잎TTS](https://github.com/heavyrain39/PulipTTS)(Apache-2.0)가 방문자의 기기 안에서 읽는다. 입 모양, 자막, 표정은 풀잎TTS가 알려 주는 발음 길이를 따른다. 목소리를 처음 켤 때 약 10MB를 내려받는다. 영어 화면은 브라우저에 있는 음성을 쓴다.
 
-이 페이지는 자체 WebGL2 미리보기 플레이어를 쓴다. [이전 데모](https://gawen2k.github.io/Morph2D-Core/expressions/)는 E3의 표정을 WebAssembly로 재생해 비교한다.
+이 페이지는 자체 WebGL2 미리보기 플레이어를 쓴다. [이전 데모](https://gawen2k.github.io/Morph2D-Core/expressions/)는 E3의 표정을 WebAssembly로 재생해 비교한다. 풀잎TTS는 데모 페이지에만 들어 있다. Morph2D에는 음성 엔진이 없으며 어떤 음성이든 그에 맞춘 입 동작을 받아 재생한다.
 
 Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수하는 범용 2D 애니메이션 프로젝트다.
 
