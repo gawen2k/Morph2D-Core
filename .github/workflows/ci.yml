@@ -15,6 +15,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check that the English and Korean README match
+        run: python3 docs/sync_readme.py
+
       - name: Build and test the standalone SDK
         run: |
           cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release
