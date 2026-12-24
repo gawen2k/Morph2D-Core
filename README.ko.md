@@ -14,6 +14,7 @@ Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과
 
 - **제작** — Python API와 C++ 바인딩으로 파츠를 조립하고 리깅을 수정한다.
 - **피드백** — LLM이 자세별 렌더링과 수치 검증 결과를 비교하며 모델을 다듬는다.
+- **레이어 리깅** — PSD·OpenRaster·PNG 원화를 레이어로 조립하고, 머리카락과 옷감의 흔들림을 물리로 만들고, 뒤집힘·틈·튐을 검사한다([레이어 리깅과 재생](docs/specs/layered.md)).
 - **재생** — C++20 런타임이 제작 환경 없이 완성된 모델을 실행한다.
 
 [모델 v1](docs/specs/model-v1.md)은 단일 파라미터로 텍스처 메시를 변형한다. [깃발 예제](examples/flag.m2d)는 Python에서 만든 모델을 C++20 플레이어로 재생하고 다섯 자세의 좌표와 RGBA를 비교한다. [빌드와 검증](docs/dev/setup.md)을 참고한다. [부분 수정과 복구](docs/specs/authoring.md)로 천만 수정하고 이전 버전을 복원할 수 있다. [Godot 예제](docs/dev/godot.md)는 Linux ARM64에서 검증했다. [모델 v2](docs/specs/model-v2.md)에서는 [깃대 회전과 천의 휘어짐](examples/hierarchy.m2d)을 두 축으로 제어한다. [모델 v3](docs/specs/model-v3.md)에는 두 축 키 디포머와 불투명도 키가 있고 디포머 256개, 파일 32 MiB까지 쓸 수 있다.
@@ -31,9 +32,9 @@ Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과
 | [리깅용 원화 그리기](docs/llm-skills/artwork-draw.md) ([지시문](docs/llm-skills/artwork-draw-prompts.md)) | 인물을 새로 만들거나 다시 그려도 될 때 | 뒷머리, 얼굴, 정수리, 앞가닥을 온전한 조각으로 생성 |
 | [원화 분리](docs/llm-skills/artwork-split.md) ([지시문](docs/llm-skills/artwork-split-prompts.md)) | 있는 그림의 모양을 그대로 지켜야 할 때 | 원화를 레이어로 나누고 가려진 곳은 보조 그림으로 채움 |
 
-스킬은 순서, 수치, 검사 방법을 적은 문서다. 레이어를 자르고 다듬는 자동 도구는 저장소에 없다. 리깅용 원화 그리기는 초상 하나로만 끝까지 시험했다.
+스킬은 순서, 수치, 검사 방법을 적은 문서다. `authoring.artwork`는 지정한 경로를 따라 레이어를 자른다. 부위를 스스로 찾거나 자른 레이어를 다듬는 자동 도구는 저장소에 없다. 리깅용 원화 그리기는 초상 하나로만 끝까지 시험했다.
 
-[시차 초상 변환기](docs/specs/parallax.md)는 완성한 레이어를 고개 좌우·상하·기울임과 입 모양이 있는 v3 모델로 바꾼다. 데모 페이지의 인물도 읽을 수 있다. 아래 빌드의 제작 라이브러리와 libwebp가 필요하다.
+[시차 초상 변환기](docs/specs/parallax.md)는 완성한 레이어를 고개 좌우·상하·기울임과 입 모양이 있는 v3 모델로 바꾼다. 머리카락 물리, 눈 깜박임, 시선, 표정은 넣지 않는다. 데모 페이지의 인물도 읽을 수 있다. 아래 빌드의 제작 라이브러리와 libwebp가 필요하다.
 
 ```sh
 cmake -S . -B build/author -G Ninja -DCMAKE_BUILD_TYPE=Release \

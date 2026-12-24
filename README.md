@@ -14,6 +14,7 @@ Morph2D is a general-purpose 2D mesh animation engine with Python authoring tool
 
 - **Author** with the Python API and C++ bindings. Assemble parts, adjust rigs, and [revise or restore a model](docs/specs/authoring.md).
 - **Review** rendered poses and numerical diagnostics with the [pose inspection, motion, and rigging tools](docs/specs/playback.md).
+- **Rig layers** from PSD, OpenRaster or PNG artwork, add hair and cloth physics, and check poses for flips, gaps and jumps with the [layered rigging tools](docs/specs/layered.md) (guide in Korean).
 - **Play** finished models using the [standalone SDK](docs/dev/playback.md) or try the [optional Godot example](docs/dev/godot.md), which was tested on Linux ARM64.
 
 The [v1 model format](docs/specs/model-v1.md) deforms a textured mesh using one parameter. The [v2 format](docs/specs/model-v2.md) adds multiple axes and hierarchical deformers. The [v3 format](docs/specs/model-v3.md) adds deformers keyed on two axes, opacity keys, up to 256 deformers and 32 MiB files. Try the [flag](examples/flag.m2d) and [hierarchy](examples/hierarchy.m2d) examples to see the first two formats in action.
@@ -27,9 +28,9 @@ Two skills guide a coding agent from a picture to a movable portrait. Entry file
 | [artwork-draw](docs/llm-skills/artwork-draw.md) ([prompts](docs/llm-skills/artwork-draw-prompts.md)) | You are creating a character, or may redraw one | Back hair, face, crown and front strands generated as complete pieces |
 | [artwork-split](docs/llm-skills/artwork-split.md) ([prompts](docs/llm-skills/artwork-split-prompts.md)) | An existing picture must keep its exact shapes | Layers cut from the artwork, with helper pictures for the hidden parts |
 
-The skills describe the steps, measurements and checks. The repository has no automatic tool that cuts or cleans up the layers, and artwork-draw has been tested end to end on one portrait.
+The skills describe the steps, measurements and checks. `authoring.artwork` cuts a layer along paths you supply, but the repository has no automatic tool that finds the parts or cleans up the layers. The artwork-draw skill has been tested end to end on one portrait.
 
-The [parallax converter](docs/specs/parallax.md) turns the finished layers into a v3 model with head turn, nod, tilt and mouth shapes. It can also read a figure from the demo page. This needs the authoring bridge from the build below and libwebp:
+The [parallax converter](docs/specs/parallax.md) turns the finished layers into a v3 model with head turn, nod, tilt and mouth shapes. It does not add hair physics, blinking, gaze or expressions. It can also read a figure from the demo page. This needs the authoring bridge from the build below and libwebp:
 
 ```sh
 curl -L https://gawen2k.github.io/Morph2D-Core/ -o build/demo.html

@@ -2,7 +2,7 @@
 
 움직일 인물 초상을 처음부터 조각으로 나누어 그린다. **조각 묶음이 원화다.** 완성된 한 장을 오려 내지 않고, 조각마다 통째로 그린 뒤 겹친 그림을 원화로 삼는다. 가려질 부분도 처음부터 그리므로 나중에 메울 곳이 없다.
 
-[생성 지시문](artwork-draw-prompts.md) · [원화 분리](artwork-split.md) · [시차 초상 변환](../specs/parallax.md) · [외부 텍스처 렌더링](../specs/external-textures.md)
+[생성 지시문](artwork-draw-prompts.md) · [원화 분리](artwork-split.md) · [시차 초상 변환](../specs/parallax.md) · [레이어 리깅과 재생](../specs/layered.md) · [외부 텍스처 렌더링](../specs/external-textures.md)
 
 > 반측면 여성 초상 **한 명**으로 끝까지 시험했다(2026-12-24 KST, 폭 1086). 사용자가 결과를 기준 원화로 확정했다. 머리 모양과 화풍이 다른 인물에서는 아직 확인하지 않았다. "시험"은 이 인물의 값, "실측"은 [원화 분리](artwork-split.md)로 만든 세 인물의 리그에서 잰 값, "시작값"은 확인하지 않은 값이다.
 

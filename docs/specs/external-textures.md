@@ -1,12 +1,12 @@
 # 외부 텍스처 렌더링
 
-[`<morph2d/scene.hpp>`](../../include/morph2d/scene.hpp) · [구현](../../src/scene.cpp) · [검사](../../tests/scene.cpp) · [쓰는 곳: 시차 초상 변환](parallax.md)
+[`<morph2d/scene.hpp>`](../../include/morph2d/scene.hpp) · [구현](../../src/scene.cpp) · [검사](../../tests/scene.cpp) · 쓰는 곳: [시차 초상 변환](parallax.md), [레이어 리깅과 재생](layered.md)
 
 모델 파일에 넣기 큰 그림을 RGBA8 버퍼로 넘겨 그린다. 모델 버전에 관계없이 쓸 수 있다. 모델에는 텍스처 자리마다 작은 그림을 두고, 그릴 때 같은 순서로 실제 버퍼를 준다.
 
 - `ExternalTexture{width, height, rgba}` — 행 우선이고 알파를 곱하지 않은 RGBA8 버퍼다. 레이어마다 크기가 달라도 되며 한 변은 1~8192다. 렌더링 호출 동안에만 빌린다.
 - `render_layered(pose, textures, options)` — `model.textures` 선언 순서대로 버퍼를 연결해 그린다. 기본은 알파를 곱한 공간의 이중 선형 보간이고 `pixel_art=true`이면 가장 가까운 픽셀을 읽는다. 선택 항목 `shadows`로 텍스처마다 그림자를 준다. 개수, 크기, 바이트 길이가 맞지 않으면 `invalid_scene` 진단을 던진다.
-- `SceneClip::load(model, data)` — 일정한 간격으로 적은 모션 파일(`scene 1`)을 읽는다.
+- `SceneClip::load(model, data)` — 일정한 간격으로 적은 모션 파일(`scene 1`)을 읽는다. 이 파일은 [`LayeredRig.export_scene`](layered.md#다중-레이어-리깅-물리-및-검수)이 만든다.
 
 ```text
 scene 1 width height hz frames pixel loop
