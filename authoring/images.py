@@ -34,8 +34,47 @@ def _paeth(a: int, b: int, c: int) -> int:
     return c
 
 
-def read_png(data: bytes) -> tuple[int, int, bytes]:
-    """Decode an 8-bit non-interlaced PNG into (width, height, straight RGBA8 bytes)."""
+def _unfilter(raw: bytes, stride: int, bpp: int) -> bytes:
+    height = len(raw) // (1 + stride)
+    unfiltered = bytearray(height * stride)
+    prev = bytes(stride)
+    for y in range(height):
+        src_off = y * (1 + stride)
+        ftype = raw[src_off]
+        row_in = raw[src_off + 1:src_off + 1 + stride]
+        cur = bytearray(stride)
+        if ftype == 0:
+            cur[:] = row_in
+        elif ftype == 1:
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                cur[i] = (row_in[i] + a) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                cur[i] = (row_in[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                cur[i] = (row_in[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                cur[i] = (row_in[i] + _paeth(a, b, c)) & 0xFF
+        else:
+            raise ValueError(f"Unsupported PNG filter {ftype}")
+        unfiltered[y * stride:(y + 1) * stride] = cur
+        prev = cur
+    return bytes(unfiltered)
+
+
+def read_png(data: bytes, unfilter=None) -> tuple[int, int, bytes]:
+    """Decode an 8-bit non-interlaced PNG into (width, height, straight RGBA8 bytes).
+
+    unfilter undoes the row filters of the inflated data, as Runtime.unfilter does. The one written here needs
+    about 2 s for a photo-like picture of 1.5 million pixels.
+    """
     if not isinstance(data, (bytes, bytearray, memoryview)) or bytes(data[:8]) != _PNG_SIGNATURE:
         raise ValueError("Invalid PNG signature")
     view = memoryview(data)
@@ -88,45 +127,19 @@ def read_png(data: bytes) -> tuple[int, int, bytes]:
     if len(raw) != height * (1 + stride):
         raise ValueError("Unexpected PNG image data length")
 
-    unfiltered = bytearray(height * stride)
-    prev = bytes(stride)
-    for y in range(height):
-        src_off = y * (1 + stride)
-        ftype = raw[src_off]
-        row_in = raw[src_off + 1:src_off + 1 + stride]
-        cur = bytearray(stride)
-        if ftype == 0:
-            cur[:] = row_in
-        elif ftype == 1:
-            for i in range(stride):
-                a = cur[i - bpp] if i >= bpp else 0
-                cur[i] = (row_in[i] + a) & 0xFF
-        elif ftype == 2:
-            for i in range(stride):
-                cur[i] = (row_in[i] + prev[i]) & 0xFF
-        elif ftype == 3:
-            for i in range(stride):
-                a = cur[i - bpp] if i >= bpp else 0
-                cur[i] = (row_in[i] + ((a + prev[i]) >> 1)) & 0xFF
-        elif ftype == 4:
-            for i in range(stride):
-                a = cur[i - bpp] if i >= bpp else 0
-                b = prev[i]
-                c = prev[i - bpp] if i >= bpp else 0
-                cur[i] = (row_in[i] + _paeth(a, b, c)) & 0xFF
-        else:
-            raise ValueError(f"Unsupported PNG filter {ftype}")
-        unfiltered[y * stride:(y + 1) * stride] = cur
-        prev = cur
-
+    unfiltered = (unfilter or _unfilter)(raw, stride, bpp)
     if color_type == 6:
-        return width, height, bytes(unfiltered)
+        return width, height, unfiltered
     out = bytearray(width * height * 4)
     if color_type == 2:
         t_key = struct.unpack(">HHH", trns) if trns and len(trns) == 6 else None
+        if t_key is None:
+            out[0::4], out[1::4], out[2::4] = unfiltered[0::3], unfiltered[1::3], unfiltered[2::3]
+            out[3::4] = b"\xff" * (width * height)
+            return width, height, bytes(out)
         for i in range(width * height):
             r, g, b = unfiltered[3 * i:3 * i + 3]
-            a = 0 if (t_key is not None and (r, g, b) == t_key) else 255
+            a = 0 if (r, g, b) == t_key else 255
             out[4 * i:4 * i + 4] = bytes((r, g, b, a))
     elif color_type == 0:
         t_gray = struct.unpack(">H", trns)[0] if trns and len(trns) == 2 else None

@@ -26,14 +26,20 @@ Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과
 
 ## 초상 스킬
 
-코딩 에이전트가 그림에서 움직이는 초상까지 만드는 절차다. Claude(`.claude/skills`), Codex(`.agents/skills`), Grok(`.grok/skills`)용 진입 파일이 있다. 절차 문서는 한국어와 [영어](README.md#portrait-skills)로 있고 이미지 생성 지시문은 영어다.
+코딩 에이전트가 그림에서 움직이는 초상까지 만드는 절차다. Claude(`.claude/skills`), Codex(`.agents/skills`), Grok(`.grok/skills`)용 진입 파일이 있다. 절차 문서와 [조립 도구](docs/specs/assemble.md) 설명은 한국어와 [영어](README.md#portrait-skills)로 있고 이미지 생성 지시문은 영어다.
 
 | 스킬 | 쓰는 때 | 결과 |
 | --- | --- | --- |
 | [리깅용 원화 그리기](docs/llm-skills/artwork-draw.md) ([지시문](docs/llm-skills/artwork-draw-prompts.md)) | 인물을 새로 만들거나 다시 그려도 될 때 | 뒷머리, 얼굴, 정수리, 앞가닥을 온전한 조각으로 생성 |
 | [원화 분리](docs/llm-skills/artwork-split.md) ([지시문](docs/llm-skills/artwork-split-prompts.md)) | 있는 그림의 모양을 그대로 지켜야 할 때 | 원화를 레이어로 나누고 가려진 곳은 보조 그림으로 채움 |
 
-스킬은 순서, 수치, 검사 방법을 적은 문서다. `authoring.artwork`는 지정한 경로를 따라 레이어를 자른다. 부위를 스스로 찾거나 자른 레이어를 다듬는 자동 도구는 저장소에 없다. 리깅용 원화 그리기는 초상 하나로만 끝까지 시험했다.
+스킬은 순서, 수치, 검사 방법을 적은 문서다. [`authoring.assemble`](docs/specs/assemble.md)은 리깅용 원화 그리기로 만든 그림을 완성된 레이어로 조립한다. 그림에서 얼굴·귀·목·옷·눈·입을 찾아 나누고, 머리 조각의 초록 배경을 지우고, 색을 맞추고, 그림자를 만든다. 눈으로 찾아야 하는 몇 곳만 설정 파일에 적는다. 아래 빌드의 제작 라이브러리가 필요하다. 원화 분리에는 지정한 경로를 따라 레이어를 자르는 `authoring.artwork`가 있고, 완성된 그림에서 부위를 스스로 찾는 도구는 없다.
+
+```sh
+python3 -m authoring.assemble build/author/libmorph2d_authoring.so pieces build/layers
+```
+
+리깅용 원화 그리기와 조립 도구는 화풍이 비슷한 초상 두 명으로 끝까지 시험했다.
 
 [시차 초상 변환기](docs/specs/parallax.md)는 완성한 레이어를 고개 좌우·상하·기울임과 입 모양이 있는 v3 모델로 바꾼다. 머리카락 물리, 눈 깜박임, 시선, 표정은 넣지 않는다. `fit`은 고개를 끝까지 움직여도 머리가 화면 안에 남도록 인물을 줄이고, `convert --check`는 끝 자세 15개에서 드러난 그림을 찾는다. 데모 페이지의 인물도 읽을 수 있다. 아래 빌드의 제작 라이브러리와 libwebp가 필요하다.
 

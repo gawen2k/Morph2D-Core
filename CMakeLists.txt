@@ -24,7 +24,8 @@ target_link_libraries(morph2d_scene PRIVATE morph2d)
 
 option(MORPH2D_AUTHORING "Build the optional ctypes bridge" OFF)
 if(MORPH2D_AUTHORING)
-    add_library(morph2d_authoring SHARED authoring/bridge.cpp authoring/exposure.cpp authoring/resample.cpp)
+    add_library(morph2d_authoring SHARED authoring/bridge.cpp authoring/exposure.cpp authoring/resample.cpp
+                authoring/assemble.cpp)
     target_link_libraries(morph2d_authoring PRIVATE morph2d_frame)
     set_target_properties(morph2d_authoring PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 endif()
