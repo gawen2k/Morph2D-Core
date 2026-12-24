@@ -72,9 +72,9 @@ model = rig.model()
 renderer = rig.bind(runtime, model)
 assert rig.verify_rest(runtime, model)["max_delta"] == 0  # the rest pose is the artwork, pixel for pixel
 
-# Negative: tip points the same way as shift, and the scarf has to swing on when the bar slows down.
+# The scarf lags behind the bar. tip points the way shift moves; a tip that points the other way needs a negative scale.
 frames = rig.bake_secondary(runtime, 2.0, hz=30, loop=True, root_curves={"shift": lambda t: sin(pi * t)},
-                            acceleration_axis="shift", acceleration_scale=-60000)
+                            acceleration_axis="shift", acceleration_scale=60000)
 print("sway", min(f["scarf"] for f in frames), max(f["scarf"] for f in frames))
 
 shown = audit(renderer, model, [View(f, i / 30) for i, f in enumerate(frames)])

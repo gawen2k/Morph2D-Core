@@ -1,5 +1,6 @@
 """Tests for PNG/PSD/ORA I/O, vector-path layer splitting, LayeredRig, and standalone morph2d_scene."""
 
+import math
 import os
 import struct
 import subprocess
@@ -294,6 +295,39 @@ class LayeredPipelineTests(unittest.TestCase):
         _chosen, old, _new, trials = polish(renderer, self.model, tight, ["coat"], max_stretch=1.05)
         self.assertTrue(old[1].issues)
         self.assertTrue(any(accepted for _, accepted in trials))
+
+    def test_sway_lags_behind_the_root(self):
+        art = bytearray(64 * 64 * 4)
+        _fill_rect(art, 64, 28, 8, 8, 48, (200, 60, 60, 255))
+
+        def lean(way, scale, root, **options):
+            """How far the lower end is displaced to the right of the upper end, frame by frame."""
+            rig = layered.LayeredRig((64, 64), (layered.LayerSpec(
+                "strip", bytes(art), cell_size=8, sway=layered.AnchoredSway((32, 10), (0, 1), 46, (10 * way, 0))),),
+                roots=(layered.RootControl("shift", layered.translation_deformer(
+                    "shift", "shift", None, (64, 64), (12, 0))),))
+            model = rig.model()
+            renderer = rig.bind(self.rt, model)
+            frames = rig.bake_secondary(self.rt, 2.0, hz=30, root_curves={"shift": root}, acceleration_axis="shift",
+                                        acceleration_scale=scale, **options)
+            rest = model.parts[0].vertices
+            top, bottom = min(range(len(rest)), key=lambda i: rest[i][1]), max(range(len(rest)), key=lambda i: rest[i][1])
+            shown = [renderer.preview_many(model.encode(), f)[0]["parts"][0]["vertices"] for f in frames]
+            return [(p[bottom][0] - rest[bottom][0]) - (p[top][0] - rest[top][0]) for p in shown]
+
+        # Move right in 0.6 s, then stop. The strip trails to the left first and swings on to the right after the stop.
+        # A tip drawn the other way round moves the same with a negative scale.
+        for way in (1, -1):
+            trace = lean(way, way * 20000, lambda t: layered.smoothstep(t / .6))
+            self.assertLess(min(trace[1:9]), -.5)
+            self.assertLessEqual(max(trace[1:9]), 1e-6)
+            self.assertGreater(max(trace[15:24]), .5)
+        # In a steady to and fro the strip swings outwards at both ends.
+        trace = lean(1, 20000, lambda t: math.sin(math.pi * t), loop=True)
+        self.assertGreater(trace[15], .5)
+        self.assertLess(trace[45], -.5)
+        # Wind blows towards the tip.
+        self.assertGreater(lean(1, 0, lambda t: 0, wind=.5)[-1], .5)
 
     def test_loop_bake_and_viewer_and_ora_export(self):
         loop_frames = self.rig.bake_secondary(
