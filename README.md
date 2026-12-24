@@ -6,8 +6,9 @@
 
 - **E3** was made with the [artwork-draw skill](docs/llm-skills/artwork-draw.md) from the image generation step on, drawn in separate layers.
 - **D1** and **G3** were made with the [artwork-split skill](docs/llm-skills/artwork-split.md) by splitting finished artwork into layers.
+- **Voice:** Korean lines are spoken by [PulipTTS](https://github.com/heavyrain39/PulipTTS) (Apache-2.0), an open-source Korean text-to-speech model that runs on the visitor's device. The lips, captions and expressions follow the sound lengths it reports. About 10 MB is loaded the first time the voice is turned on. The English page uses the browser's own voice.
 
-The page uses its own WebGL2 preview player. The [earlier demo](https://gawen2k.github.io/Morph2D-Core/expressions/) compares E3 expressions with realtime WebAssembly playback.
+The page uses its own WebGL2 preview player. The [earlier demo](https://gawen2k.github.io/Morph2D-Core/expressions/) compares E3 expressions with realtime WebAssembly playback. PulipTTS is part of the demo page only; Morph2D itself has no speech engine and accepts mouth motion from any voice.
 
 Morph2D is a general-purpose 2D mesh animation engine with Python authoring tools. Describe the motion you want, let an LLM build or revise the rig, and review the rendered result. The standalone C++20 runtime plays the finished model without Python or an LLM.
 
