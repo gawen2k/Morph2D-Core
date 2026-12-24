@@ -2,13 +2,13 @@
 
 [한국어](README.ko.md)
 
-**[▶ Live demo — Talking portraits](https://gawen2k.github.io/Morph2D-Core/)** — three portraits that turn, look around, talk and change expression in your browser (English / 한국어).
+**[▶ Live demo — Talking portraits](https://gawen2k.github.io/Morph2D-Core/)** — four portraits that turn, look around, talk and change expression in your browser (English / 한국어).
 
-- **E3** was made with the [artwork-draw skill](docs/llm-skills/artwork-draw.en.md) from the image generation step on, drawn in separate layers.
-- **D1** and **G3** were made with the [artwork-split skill](docs/llm-skills/artwork-split.en.md) by splitting finished artwork into layers.
+- **A** and **D** were made with the [artwork-draw skill](docs/llm-skills/artwork-draw.en.md) from the image generation step on, drawn in separate layers. Only these two used a skill from that step.
+- **B** and **C** were made with the [artwork-split skill](docs/llm-skills/artwork-split.en.md) by splitting finished artwork into layers.
 - **Voice:** Korean lines are spoken by [PulipTTS](https://github.com/heavyrain39/PulipTTS) and English lines by [mesm-tts](https://huggingface.co/mesmertech/mesm-tts), two open-source text-to-speech models (both Apache-2.0) that run on the visitor's device. The lips, captions and expressions follow the sound lengths they report, and each expression has its own lines and tone of voice. A voice is loaded only when it is turned on: about 10 MB for Korean, about 5 MB for each English speaker.
 
-The page uses its own WebGL2 preview player. The [earlier demo](https://gawen2k.github.io/Morph2D-Core/expressions/) compares E3 expressions with realtime WebAssembly playback. Both speech models are part of the demo page only; Morph2D itself has no speech engine and accepts mouth motion from any voice.
+The page uses its own WebGL2 preview player. The [earlier demo](https://gawen2k.github.io/Morph2D-Core/expressions/) compares expressions of A, called E3 there, with realtime WebAssembly playback. Both speech models are part of the demo page only; Morph2D itself has no speech engine and accepts mouth motion from any voice.
 
 Morph2D is a general-purpose 2D mesh animation engine with Python authoring tools. Describe the motion you want, let an LLM build or revise the rig, and review the rendered result. The standalone C++20 runtime plays the finished model without Python or an LLM.
 
@@ -41,10 +41,10 @@ The [parallax converter](docs/specs/parallax.md) turns the finished layers into 
 
 ```sh
 curl -L https://gawen2k.github.io/Morph2D-Core/ -o build/demo.html
-python3 -m authoring.parallax_page build/demo.html E3 build/e3
-python3 -m authoring.parallax fit build/author/libmorph2d_authoring.so build/e3/source.json build/e3-fitted --measure
-python3 -m authoring.parallax describe build/e3/source.json build/e3/rig.json
-python3 -m authoring.parallax convert build/author/libmorph2d_authoring.so build/e3/rig.json build/e3-model \
+python3 -m authoring.parallax_page build/demo.html A build/a
+python3 -m authoring.parallax fit build/author/libmorph2d_authoring.so build/a/source.json build/a-fitted --measure
+python3 -m authoring.parallax describe build/a/source.json build/a/rig.json
+python3 -m authoring.parallax convert build/author/libmorph2d_authoring.so build/a/rig.json build/a-model \
   --pose rest:0,0,0 --pose turn:15,-10,16 --check
 ```
 

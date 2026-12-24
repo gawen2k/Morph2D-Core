@@ -110,7 +110,7 @@ python3 -m authoring.parallax fit "$LIB" work/source.json work/fitted --margin 2
 python3 -m authoring.parallax compare shots/pose.png --cell 2,2 work/out/turn.png work/out/turn_cmp.png
 ```
 
-브라우저 시험 페이지에서 입력을 꺼낼 때는 내보내기를 먼저 실행한다. 페이지의 `IM`(레이어 그림), `META`(레이어 순서), `STAT`(얼굴 측정값) 상수에서 한 인물을 골라 `layers/<id>.png`와 `source.json`을 쓴다. WebP 레이어는 시스템 libwebp로 푼다. [공개 데모](https://gawen2k.github.io/Morph2D-Core/)의 HTML 파일을 그대로 입력으로 쓸 수 있고 인물 이름은 `E3`, `D1`, `G3`다.
+브라우저 시험 페이지에서 입력을 꺼낼 때는 내보내기를 먼저 실행한다. 페이지의 `IM`(레이어 그림), `META`(레이어 순서), `STAT`(얼굴 측정값) 상수에서 한 인물을 골라 `layers/<id>.png`와 `source.json`을 쓴다. WebP 레이어는 시스템 libwebp로 푼다. [공개 데모](https://gawen2k.github.io/Morph2D-Core/)의 HTML 파일을 그대로 입력으로 쓸 수 있고 인물 이름은 `A`, `B`, `C`, `D`다.
 
 ```sh
 python3 -m authoring.parallax_page page.html FIGURE work [--canvas 1086 1448]

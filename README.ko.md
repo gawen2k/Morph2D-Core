@@ -2,13 +2,13 @@
 
 [English](README.md)
 
-**[▶ 실시간 데모 — 말하는 초상](https://gawen2k.github.io/Morph2D-Core/?lang=ko)** — 초상 세 개가 브라우저에서 고개를 돌리고, 시선을 옮기고, 말하고, 표정을 바꾼다 (English / 한국어).
+**[▶ 실시간 데모 — 말하는 초상](https://gawen2k.github.io/Morph2D-Core/?lang=ko)** — 초상 네 개가 브라우저에서 고개를 돌리고, 시선을 옮기고, 말하고, 표정을 바꾼다 (English / 한국어).
 
-- **E3**는 이미지 생성 단계부터 [리깅용 원화 그리기 스킬](docs/llm-skills/artwork-draw.md)을 사용해 레이어별로 그렸다.
-- **D1**과 **G3**는 완성된 원화를 [원화 분리 스킬](docs/llm-skills/artwork-split.md)로 분해해 만들었다.
+- **A**와 **D**만 이미지 생성 단계부터 [리깅용 원화 그리기 스킬](docs/llm-skills/artwork-draw.md)을 사용해 레이어별로 그렸다.
+- **B**와 **C**는 완성된 원화를 [원화 분리 스킬](docs/llm-skills/artwork-split.md)로 분해해 만들었다.
 - **목소리:** 한국어 대사는 [풀잎TTS](https://github.com/heavyrain39/PulipTTS), 영어 대사는 [mesm-tts](https://huggingface.co/mesmertech/mesm-tts)가 방문자의 기기 안에서 읽는다. 둘 다 오픈소스 음성 합성 모델이다(Apache-2.0). 입 모양, 자막, 표정은 두 모델이 알려 주는 소리 길이를 따르고, 표정마다 대사와 말투가 다르다. 목소리를 켤 때만 내려받으며 한국어는 약 10MB, 영어는 인물마다 약 5MB이다.
 
-이 페이지는 자체 WebGL2 미리보기 플레이어를 쓴다. [이전 데모](https://gawen2k.github.io/Morph2D-Core/expressions/)는 E3의 표정을 WebAssembly로 재생해 비교한다. 두 음성 모델은 데모 페이지에만 들어 있다. Morph2D에는 음성 엔진이 없으며 어떤 음성이든 그에 맞춘 입 동작을 받아 재생한다.
+이 페이지는 자체 WebGL2 미리보기 플레이어를 쓴다. [이전 데모](https://gawen2k.github.io/Morph2D-Core/expressions/)는 A(당시 이름 E3)의 표정을 WebAssembly로 재생해 비교한다. 두 음성 모델은 데모 페이지에만 들어 있다. Morph2D에는 음성 엔진이 없으며 어떤 음성이든 그에 맞춘 입 동작을 받아 재생한다.
 
 Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수하는 범용 2D 애니메이션 프로젝트다.
 
@@ -48,10 +48,10 @@ cmake -S . -B build/author -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DMORPH2D_AUTHORING=ON -DPython3_EXECUTABLE="$(command -v python3)"
 cmake --build build/author
 curl -L https://gawen2k.github.io/Morph2D-Core/ -o build/demo.html
-python3 -m authoring.parallax_page build/demo.html E3 build/e3
-python3 -m authoring.parallax fit build/author/libmorph2d_authoring.so build/e3/source.json build/e3-fitted --measure
-python3 -m authoring.parallax describe build/e3/source.json build/e3/rig.json
-python3 -m authoring.parallax convert build/author/libmorph2d_authoring.so build/e3/rig.json build/e3-model \
+python3 -m authoring.parallax_page build/demo.html A build/a
+python3 -m authoring.parallax fit build/author/libmorph2d_authoring.so build/a/source.json build/a-fitted --measure
+python3 -m authoring.parallax describe build/a/source.json build/a/rig.json
+python3 -m authoring.parallax convert build/author/libmorph2d_authoring.so build/a/rig.json build/a-model \
   --pose rest:0,0,0 --pose turn:15,-10,16 --check
 ```
 
