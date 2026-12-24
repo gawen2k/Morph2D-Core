@@ -29,6 +29,8 @@ class SetGrid:
     key: Number
     point: int
     offset: Point
+    # Second-axis key of the sample, for a deformer keyed on two axes.
+    second: Number | None = None
 
 
 @dataclass(frozen=True)
@@ -50,12 +52,12 @@ def _apply(model, edit):
         for node in model.deformers:
             if node.id == edit.node:
                 for sample in node.samples:
-                    if sample.value == edit.key:
+                    if sample.value == edit.key and sample.second == edit.second:
                         if type(edit.point) is not int or not 0 <= edit.point < len(sample.offsets):
                             raise IndexError(edit.point)
                         sample.offsets[edit.point] = edit.offset
                         return
-        raise KeyError((edit.node, edit.key))
+        raise KeyError((edit.node, edit.key, edit.second))
     part = _part(model, edit.part)
     if isinstance(edit, SetOffset):
         if type(edit.vertex) is not int or not 0 <= edit.vertex < len(part.vertices):
@@ -132,6 +134,7 @@ def _decode(source):
         node["samples"] = [Sample(**sample) for sample in node["samples"]]
     for binding in obj.get("bindings", []):
         binding["switches"] = [tuple(s) for s in binding["switches"]]
+        binding["fades"] = [tuple(f) for f in binding.get("fades", [])]
     obj["deformers"] = [Deformer(**node) for node in obj.get("deformers", [])]
     obj["bindings"] = [Binding(**b) for b in obj.get("bindings", [])]
     return Model(**obj)

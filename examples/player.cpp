@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
     std::ifstream file(argv[1], std::ios::binary | std::ios::ate);
     auto length = file.tellg();
     if (length < 0 || length > std::streamoff(morph2d::Model::max_bytes)) {
-        std::cerr << "unreadable model or size exceeds 8 MiB\n";
+        std::cerr << "unreadable model or size exceeds " << morph2d::Model::max_bytes / (1024 * 1024) << " MiB\n";
         return 2;
     }
     std::string bytes(length, '\0');

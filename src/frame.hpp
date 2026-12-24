@@ -12,5 +12,6 @@ struct Input {
     std::string_view id;
     double value;
 };
-Frame preview(std::string_view bytes, const std::vector<Input>& inputs);
+using Painter = std::function<std::vector<Color>(const Instance&)>;
+Frame preview(std::string_view bytes, const std::vector<Input>& inputs, const Painter& paint = {});
 } // namespace morph2d

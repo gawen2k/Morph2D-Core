@@ -32,7 +32,7 @@ void diagnostic(std::ostream& out, const Diagnostic& d) {
 }
 } // namespace
 
-Frame preview(std::string_view bytes, const std::vector<Input>& inputs) {
+Frame preview(std::string_view bytes, const std::vector<Input>& inputs, const Painter& paint) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<double>::max_digits10);
@@ -42,7 +42,7 @@ Frame preview(std::string_view bytes, const std::vector<Input>& inputs) {
         std::vector<Diagnostic> warnings;
         for (auto input : inputs)
             if (auto warning = player.set(input.id, input.value)) warnings.push_back(*warning);
-        auto pixels = player.render();
+        auto pixels = paint ? paint(player) : player.render();
         auto pose = player.evaluate();
         out << R"({"width":)" << model->width << R"(,"height":)" << model->height
             << R"(,"value":)" << player.value() << R"(,"parts":[)";
@@ -52,8 +52,9 @@ Frame preview(std::string_view bytes, const std::vector<Input>& inputs) {
             if (!first) out << ',';
             first = false;
             out << R"({"id":)" << std::quoted(model->parts[i].id);
-            if (model->version == 2)
+            if (model->version >= 2)
                 out << R"(,"texture":)" << std::quoted(model->textures[draw.texture].id);
+            if (model->version >= 3) out << R"(,"opacity":)" << draw.opacity;
             out << R"(,"vertices":[)";
             for (std::size_t j = 0; j < pose[i].size(); ++j) {
                 if (j) out << ',';
@@ -62,7 +63,7 @@ Frame preview(std::string_view bytes, const std::vector<Input>& inputs) {
             out << "]}";
         }
         out << ']';
-        if (model->version == 2) {
+        if (model->version >= 2) {
             out << R"(,"parameters":{)";
             for (std::size_t i = 0; i < model->axes.size(); ++i) {
                 if (i) out << ',';

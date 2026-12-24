@@ -13,7 +13,7 @@
 | C 함수와 [Python 표준 라이브러리](https://docs.python.org/3/license.html)의 ctypes | PSF 라이선스의 Python은 제작 시에만 사용 | 채택. 헤더나 추가 패키지 없이 선택적으로 빌드한다. 버퍼 소유권을 명시해야 한다. |
 | [pybind11](https://github.com/pybind/pybind11/blob/master/LICENSE) | BSD 3-Clause, 바인딩과 Python 개발 헤더 | SDK 단독 사용 가능. 객체별 편집 API를 확장할 때 검토한다. |
 
-공백, 탭, CR, LF로 구분하고 아래 순서와 개수를 지킨다. 주석과 남는 토큰은 거부한다. ID는 종류별로 고유한 영문자·숫자·밑줄·하이픈 1~64자다. 수는 십진수이며 실수는 유한한 double로 읽는다. 파일은 최대 8 MiB이며 토큰은 최대 64자다. 숫자 맨 앞의 +는 허용하지 않는다.
+공백, 탭, CR, LF로 구분하고 아래 순서와 개수를 지킨다. 주석과 남는 토큰은 거부한다. ID는 종류별로 고유한 영문자·숫자·밑줄·하이픈 1~64자다. 수는 십진수이며 실수는 유한한 double로 읽는다. 파일은 최대 8 MiB([v3](model-v3.md)는 32 MiB)이며 토큰은 최대 64자다. 숫자 맨 앞의 +는 허용하지 않는다.
 
 1. `morph2d 1`, `canvas width height` (각 1~2048 px), `parameter id min default max`. v1은 축 하나이며 min < max, 기본값은 양 끝을 포함한 범위 안이다.
 2. `textures N` 다음에 N개(1~256)의 `texture id width height`와 가로×세로 개의 RRGGBBAA 8자리 16진수. 각 변은 1~2048, 왼쪽 위부터 행 우선, 알파를 곱하기 전 색이다.
@@ -39,7 +39,7 @@
 | cloth banner → cloth lost | missing_reference | cloth | texture | lost | texture id |
 | 천의 첫 삼각형 0 1 2 → 0 1 4 | invalid_index | cloth | triangles[0][2] | 4 | 0..3 |
 | 80 16 1 0 → 80 nan 1 0 | invalid_number | cloth | vertices[1].y | nan | finite [-1e6,1e6] |
-| morph2d 1 → morph2d 3 | unsupported_version | model | version | 3 | 1 or 2 |
+| morph2d 1 → morph2d 4 | unsupported_version | model | version | 4 | 1, 2 or 3 |
 
 유한한 범위 초과 입력은 가장 가까운 끝값으로 제한하고 `clamped` 경고를 반환한다. bend=2는 1로 평가한다. 비유한 입력과 알 수 없는 ID는 오류다. 제작 측은 검증에 실패하면 이전 파일을 덮어쓰지 않는다.
 

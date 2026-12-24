@@ -1,5 +1,6 @@
 #include "frame.hpp"
 #include "morph2d/motion.hpp"
+#include "morph2d/scene.hpp"
 #include "../examples/poses.hpp"
 
 #include <cmath>
@@ -7,8 +8,9 @@
 // The callback borrows both buffers until it returns. No allocator crosses the ABI.
 using Receive = void (*)(const char*, const void*, std::size_t);
 
-extern "C" int morph2d_preview_many(const char* bytes, std::size_t size, const char* const* ids,
-                                    const double* values, std::size_t count, Receive receive) noexcept {
+static int preview(const char* bytes, std::size_t size, const char* const* ids,
+                   const double* values, std::size_t count, Receive receive,
+                   const morph2d::Painter& paint) noexcept {
     if (!bytes || !ids || !values || !receive) return -1;
     try {
         std::vector<morph2d::Input> inputs;
@@ -16,10 +18,42 @@ extern "C" int morph2d_preview_many(const char* bytes, std::size_t size, const c
             if (!ids[i]) return -1;
             inputs.push_back({ids[i], values[i]});
         }
-        auto frame = morph2d::preview({bytes, size}, inputs);
+        auto frame = morph2d::preview({bytes, size}, inputs, paint);
         static_assert(sizeof(morph2d::Color) == 4);
         receive(frame.header.c_str(), frame.pixels.data(), frame.pixels.size() * 4);
         return 0;
+    } catch (...) {
+        return -1;
+    }
+}
+
+extern "C" int morph2d_preview_many(const char* bytes, std::size_t size, const char* const* ids,
+                                    const double* values, std::size_t count, Receive receive) noexcept {
+    return preview(bytes,size,ids,values,count,receive,{});
+}
+
+struct LayeredBuffer {
+    const std::uint8_t* data;
+    std::size_t size;
+    int width;
+    int height;
+};
+
+extern "C" int morph2d_layered(const char* bytes, std::size_t size, const char* const* ids,
+                               const double* values, std::size_t count, Receive receive,
+                               bool pixel_art, const LayeredBuffer* textures, std::size_t n) noexcept {
+    if (!textures || n == 0 || n > 256) return -1;
+    try {
+        std::vector<morph2d::ExternalTexture> ext;
+        ext.reserve(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!textures[i].data) return -1;
+            ext.push_back({textures[i].width, textures[i].height,
+                           {textures[i].data, textures[i].size}});
+        }
+        return preview(bytes, size, ids, values, count, receive, [&](const morph2d::Instance& pose) {
+            return morph2d::render_layered(pose, ext, {pixel_art});
+        });
     } catch (...) {
         return -1;
     }

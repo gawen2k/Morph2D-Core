@@ -30,11 +30,11 @@ repair_flag는 새 디렉터리에 작업 원본과 report.json, compare.html을
 
 | 조합 | 호환 범위 |
 | --- | --- |
-| C++20 SDK | v1과 v2 파일 로드. 그 외 버전은 unsupported_version. 소유권은 shared_ptr로 공유하며 재생 인스턴스별 값은 독립이다. |
+| C++20 SDK | v1, v2, [v3](../specs/model-v3.md) 파일 로드. 그 외 버전은 unsupported_version. 소유권은 shared_ptr로 공유하며 재생 인스턴스별 값은 독립이다. |
 | 제작용 바인딩 | 이전 단일 축 C 진입점 유지. 다축·트랙·기사 입력 함수는 이번 소스와 함께 빌드한 라이브러리로 실행한다. Python 3.12에서 검사했다. |
 | Godot | 4.7.2 일반판 Compatibility와 godot-cpp 4.5 API. GDExtension의 capture는 SDK 합성 결과를 복사해 반환한다. 화면 자체의 읽기와 구분한다. |
 
-[최소 소비자](../../examples/consumer/main.cpp)처럼 Diagnostic을 처리하고 기존 입력 파일과 출력 파일을 구분한다. [테스트](../../tests/runtime.cpp)는 8 MiB 초과 파일, 잘린 데이터, 잘못된 참조와 버전을 거부하고 기존 모델이 유지되는지 확인한다. [프로젝트](../specs/authoring.md)는 임시 파일 검증 이후에만 실행 자산을 교체한다.
+[최소 소비자](../../examples/consumer/main.cpp)처럼 Diagnostic을 처리하고 기존 입력 파일과 출력 파일을 구분한다. [테스트](../../tests/runtime.cpp)는 버전별 크기 한도를 넘는 파일, 잘린 데이터, 잘못된 참조와 버전을 거부하고 기존 모델이 유지되는지 확인한다. [프로젝트](../specs/authoring.md)는 임시 파일 검증 이후에만 실행 자산을 교체한다.
 
 ## Godot 예제 내보내기
 

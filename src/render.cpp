@@ -30,13 +30,27 @@ void blend(Color& dst, Color src) {
 } // namespace
 
 std::vector<Color> Instance::render() const {
+    return render_sampled({});
+}
+
+std::vector<Color> Instance::render_sampled(const Sampler& sampler) const {
+    return render_sampled(sampler, {});
+}
+
+std::vector<Color> Instance::render_sampled(const Sampler& sampler, std::span<const Shadow> shadows) const {
+    if (!shadows.empty() && shadows.size()!=model_->textures.size())
+        throw Diagnostic{"invalid_shadow","render","count","mismatch","one per texture"};
+    for (auto s : shadows)
+        if (!(s.opacity>=0 && s.opacity<=1 && s.dx>=-2048 && s.dx<=2048 && s.dy>=-2048 && s.dy<=2048))
+            throw Diagnostic{"invalid_shadow","render","shadow","invalid","bounded offset and opacity"};
     auto pose = evaluate();
     int w = model_->width, h = model_->height;
     std::vector<Color> pixels(w * h);
     std::int64_t remaining = 64 * 1024 * 1024;
     std::vector<Color> mask;
-    auto raster = [&](Draw draw, std::vector<Color>& output, bool clipped) {
+    auto raster = [&](Draw draw, std::vector<Color>& output, bool clipped, Shadow shadow = {}) {
         auto n = draw.part;
+        if (draw.opacity == 0) return; // A faded-out mask stays empty.
         const auto& part = model_->parts[n];
         const auto& tex = model_->textures[draw.texture];
         const auto& uv = part.uv;
@@ -66,13 +80,29 @@ std::vector<Color> Instance::render() const {
                         double coord = (u * f + v * g + s * l) / area;
                         return std::min(size - 1, int(std::clamp(coord, 0., 1.) * size));
                     };
-                    int tx = sample(uv[i].x, uv[j].x, uv[k].x, tex.width);
-                    int ty = sample(uv[i].y, uv[j].y, uv[k].y, tex.height);
-                    Color src = tex.pixels[ty * tex.width + tx];
+                    Color src;
+                    if (sampler) {
+                        src = sampler(draw.texture, {
+                            (u*uv[i].x + v*uv[j].x + s*uv[k].x) / area,
+                            (u*uv[i].y + v*uv[j].y + s*uv[k].y) / area});
+                    } else {
+                        int tx = sample(uv[i].x, uv[j].x, uv[k].x, tex.width);
+                        int ty = sample(uv[i].y, uv[j].y, uv[k].y, tex.height);
+                        src = tex.pixels[ty * tex.width + tx];
+                    }
                     int at = y * w + x;
                     double coverage = clipped ? mask[at][3] / 255.0 : 1.0;
-                    src[3] = std::uint8_t(std::lround(src[3] * part.opacity * coverage));
-                    blend(output[at], src);
+                    src[3] = std::uint8_t(std::lround(src[3] * draw.opacity * coverage));
+                    if (shadow.opacity == 0) {
+                        blend(output[at], src);
+                    } else {
+                        int sx = x+shadow.dx, sy = y+shadow.dy;
+                        if (sx<0 || sx>=w || sy<0 || sy>=h) continue;
+                        auto& dst = output[sy*w+sx];
+                        if (!dst[3]) continue;
+                        double keep = 1-shadow.opacity*src[3]/255.;
+                        for (int c=0; c<3; ++c) dst[c] = std::uint8_t(std::lround(dst[c]*keep));
+                    }
                 }
             }
         }
@@ -81,6 +111,7 @@ std::vector<Color> Instance::render() const {
     // need to share its rasterization, regardless of part declaration order.
     int cached = -1;
     for (auto draw : draw_order()) {
+        if (draw.opacity == 0) continue; // Draws nothing, so it spends no samples, not even on its mask.
         int source = model_->parts[draw.part].mask;
         if (source >= 0 && source != cached) {
             remaining -= w * h;
@@ -90,6 +121,8 @@ std::vector<Color> Instance::render() const {
             raster(appearance(source), mask, false);
             cached = source;
         }
+        if (!shadows.empty() && shadows[draw.texture].opacity>0)
+            raster(draw, pixels, source >= 0, shadows[draw.texture]);
         raster(draw, pixels, source >= 0);
     }
     return pixels;

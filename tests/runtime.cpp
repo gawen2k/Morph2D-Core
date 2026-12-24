@@ -63,8 +63,12 @@ void test_model(const std::string& bytes) {
             check(expected == d && model == old, "diagnostic or preservation mismatch");
         }
     };
-    reject(std::string(Model::max_bytes+1, 'x'),
+    reject(std::string(Model::legacy_max_bytes+1, 'x'),
            {"too_large","model","bytes","8388609","<= 8388608"});
+    reject("morph2d 3 " + std::string(Model::max_bytes, ' '),
+           {"too_large","model","bytes","33554442","<= 33554432"});
+    reject(bytes + std::string(Model::legacy_max_bytes, ' '),
+           {"too_large","model","bytes",std::to_string(bytes.size() + Model::legacy_max_bytes),"<= 8388608"});
     reject(replace(bytes, "part cloth", "part pole"), {"duplicate_id","pole","id","pole","unique"});
     reject(replace(bytes, "cloth banner", "cloth lost"),
            {"missing_reference","cloth","texture","lost","texture id"});
@@ -72,8 +76,8 @@ void test_model(const std::string& bytes) {
            {"invalid_index","cloth","triangles[0][2]","4","0..3"});
     reject(replace(bytes, "80 16 1 0", "80 nan 1 0"),
            {"invalid_number","cloth","vertices[1].y","nan","finite [-1e6,1e6]"});
-    reject(replace(bytes, "morph2d 1", "morph2d 3"),
-           {"unsupported_version","model","version","3","1 or 2"});
+    reject(replace(bytes, "morph2d 1", "morph2d 4"),
+           {"unsupported_version","model","version","4","1, 2 or 3"});
     for (auto bad : {bytes.substr(0, bytes.size()/2), bytes + "trailing",
                      replace(bytes, "key 0", "key -1"), replace(bytes, "keys 3", "keys 1"),
                      replace(bytes, "vertices 4", "vertices 99999999999999999"),

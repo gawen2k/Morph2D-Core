@@ -1,4 +1,5 @@
 #include "morph2d/model.hpp"
+#include "angle.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -87,8 +88,8 @@ public:
         return static_cast<int>(it - list.begin());
     }
 
-    double key_value(const Axis& axis, int i, double previous) {
-        auto path = field("keys", i) + ".value";
+    double key_value(const Axis& axis, int i, double previous, const char* list = "keys") {
+        auto path = field(list, i) + ".value";
         double x = number(path);
         if (x < axis.minimum || x > axis.maximum || (axis.periodic && x == axis.maximum)
             || (i && x <= previous))
@@ -113,7 +114,7 @@ public:
         }
         target = "model";
         expect("deformers");
-        int nodes = count("deformers", 0, 64);
+        int nodes = count("deformers", 0, m.version >= 3 ? Model::max_deformers : Model::legacy_max_deformers);
         std::vector<std::string> parents;
         for (int i = 0; i < nodes; ++i) {
             expect("deformer");
@@ -122,6 +123,10 @@ public:
             node.id = target;
             parents.push_back(next("parent"));
             node.axis = index(m.axes, id("axis"), "axis");
+            if (auto second = m.version >= 3 ? next("second") : std::string("."); second != ".") {
+                node.second = index(m.axes, second, "second");
+                if (node.second == node.axis) fail("invalid_axis", "second", second, "another axis");
+            }
             node.columns = count("columns", 0, 32);
             node.rows = count("rows", 0, 32);
             if (node.columns || node.rows) {
@@ -133,14 +138,31 @@ public:
                     fail("invalid_grid", "size", "non-positive", "positive width and height");
             }
             int samples = count("samples", 1, 256);
-            for (int j = 0; j < samples; ++j) {
-                expect("sample");
-                double x = key_value(m.axes[node.axis], j, j ? node.keys.back().value : 0);
-                TransformKey key{x, number("degrees"), {number("pivot.x"), number("pivot.y")}, {}};
-                for (int k = 0; k < node.columns * node.rows; ++k)
-                    key.offsets.push_back({number("dx"), number("dy")});
-                node.keys.push_back(std::move(key));
+            int lines = node.second < 0 ? 1 : count("second_samples", 1, 256 / samples);
+            for (int line = 0; line < lines; ++line) {
+                for (int j = 0; j < samples; ++j) {
+                    expect("sample");
+                    double x = line ? number(field("keys", j) + ".value")
+                                    : key_value(m.axes[node.axis], j, j ? node.keys.back().value : 0);
+                    if (line && x != node.keys[j].value)
+                        fail("invalid_key", field("keys", j) + ".value", std::to_string(x),
+                             "the first-axis keys of the first row");
+                    if (node.second >= 0) {
+                        double y = j ? number(field("second_keys", line) + ".value")
+                                     : key_value(m.axes[node.second], line,
+                                                 line ? node.second_keys.back() : 0, "second_keys");
+                        if (j && y != node.second_keys.back())
+                            fail("invalid_key", field("second_keys", line) + ".value", std::to_string(y),
+                                 "one second-axis key per row");
+                        if (!j) node.second_keys.push_back(y);
+                    }
+                    TransformKey key{x, number("degrees"), {number("pivot.x"), number("pivot.y")}, {}};
+                    for (int k = 0; k < node.columns * node.rows; ++k)
+                        key.offsets.push_back({number("dx"), number("dy")});
+                    node.keys.push_back(std::move(key));
+                }
             }
+            if (lines > 1) agreeing_turns(m, node, samples, lines);
         }
         for (int i = 0; i < nodes; ++i) {
             target = m.deformers[i].id;
@@ -179,17 +201,62 @@ public:
             p.order = count("order", -1000000, 1000000);
             p.axis = index(m.axes, id("axis"), "axis");
             int switches = count("switches", 0, 256);
+            int fades = 0;
+            if (auto axis = m.version >= 3 ? next("fade_axis") : std::string("."); axis != ".") {
+                p.fade_axis = index(m.axes, axis, "fade_axis");
+                fades = count("fades", 1, 256);
+            } else if (m.version >= 3) {
+                fades = count("fades", 0, 0);
+            }
             for (int j = 0; j < switches; ++j) {
                 expect("switch");
                 double x = key_value(m.axes[p.axis], j, j ? p.switches.back().value : 0);
                 int t = index(m.textures, id("texture"), "texture");
                 p.switches.push_back({x, std::size_t(t), count("order", -1000000, 1000000)});
             }
+            for (int j = 0; j < fades; ++j) {
+                expect("fade");
+                double x = key_value(m.axes[p.fade_axis], j, j ? p.fades.back().value : 0, "fades");
+                double opacity = number(field("fades", j) + ".opacity");
+                if (opacity < 0 || opacity > 1)
+                    fail("invalid_opacity", field("fades", j) + ".opacity", std::to_string(opacity), "[0,1]");
+                p.fades.push_back({x, opacity});
+            }
         }
         for (auto& p : m.parts) {
             if (p.mask_only && p.mask >= 0) {
                 target = p.id;
                 fail("invalid_mask", "mask", m.parts[p.mask].id, "unmasked source");
+            }
+        }
+        std::int64_t transforms = 0;
+        for (const auto& p : m.parts)
+            for (int i = p.deformer; i >= 0; i = m.deformers[i].parent)
+                transforms += std::int64_t(p.positions.size());
+        if (transforms > Model::max_transforms) {
+            target = "model";
+            fail("evaluation_limit", "deformers", std::to_string(transforms),
+                 "<= " + std::to_string(Model::max_transforms) + " vertices times deformers");
+        }
+    }
+
+    // Blending takes the shorter way between two angles. Around one cell of a two-axis lattice those
+    // ways have to add up to no turn at all. If they do not, no blend can follow all four edges and
+    // the pose has to jump somewhere in the cell, whatever the order of blending.
+    void agreeing_turns(const Model& m, const Deformer& node, int samples, int lines) {
+        auto way = [&](int from, int to) {
+            return shorter_way(node.keys[from].degrees, node.keys[to].degrees);
+        };
+        const int columns = m.axes[node.axis].periodic ? samples : samples - 1;
+        const int rows = m.axes[node.second].periodic ? lines : lines - 1;
+        for (int row = 0; row < rows; ++row) {
+            for (int j = 0; j < columns; ++j) {
+                int a = row * samples + j, b = row * samples + (j + 1) % samples;
+                int c = (row + 1) % lines * samples + j, d = (row + 1) % lines * samples + (j + 1) % samples;
+                double turn = way(a, b) + way(b, d) - way(c, d) - way(a, c);
+                if (std::abs(turn) > 1e-6)
+                    fail("invalid_angle", field("keys", d) + ".degrees", std::to_string(node.keys[d].degrees),
+                         "the same shorter way around the cell; it now turns " + std::to_string(turn));
             }
         }
     }
@@ -260,15 +327,30 @@ public:
     }
 };
 
+// Only a file that declares version 3 may exceed the size of the earlier versions.
+bool declares_v3(std::string_view s) {
+    constexpr std::string_view space = " \n\r\t";
+    auto word = [&](std::string_view expected) {
+        auto start = s.find_first_not_of(space);
+        s.remove_prefix(start == s.npos ? s.size() : start);
+        if (!s.starts_with(expected)) return false;
+        s.remove_prefix(expected.size());
+        return s.empty() || space.find(s.front()) != space.npos;
+    };
+    return word("morph2d") && word("3");
+}
+
 } // namespace
 
 std::shared_ptr<const Model> Model::load(std::string_view bytes) {
     Reader r(bytes);
-    if (bytes.size() > max_bytes)
-        r.fail("too_large", "bytes", std::to_string(bytes.size()), "<= 8388608");
+    auto limit = declares_v3(bytes) ? max_bytes : legacy_max_bytes;
+    if (bytes.size() > limit)
+        r.fail("too_large", "bytes", std::to_string(bytes.size()), "<= " + std::to_string(limit));
     r.expect("morph2d");
     auto version = r.next("version");
-    if (version != "1" && version != "2") r.fail("unsupported_version", "version", version, "1 or 2");
+    if (version != "1" && version != "2" && version != "3")
+        r.fail("unsupported_version", "version", version, "1, 2 or 3");
     auto m = std::shared_ptr<Model>(new Model);
     r.expect("canvas");
     m->width = r.count("width", 1, 2048);
@@ -290,8 +372,8 @@ std::shared_ptr<const Model> Model::load(std::string_view bytes) {
     for (int i = 0; i < parts; ++i) r.part(*m);
     r.target = "model";
     m->axes.push_back({m->parameter, m->minimum, m->initial, m->maximum, false});
-    if (version == "2") {
-        m->version = 2;
+    if (version != "1") {
+        m->version = version == "2" ? 2 : 3;
         r.rig(*m);
     }
     r.target = "model";
