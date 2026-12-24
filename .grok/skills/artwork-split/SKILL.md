@@ -10,9 +10,10 @@ description: >
 
 # Split artwork · 원화 분리
 
-Read the [procedure](../../../docs/llm-skills/artwork-split.md) and follow it in order. It is written in Korean;
-answer in the user's language. Use the [generation prompts](../../../docs/llm-skills/artwork-split-prompts.md)
-(prompt text in English) for every generated picture.
+Read the [procedure](../../../docs/llm-skills/artwork-split.en.md) and follow it in order. Use the
+[generation prompts](../../../docs/llm-skills/artwork-split-prompts.en.md) for every generated picture. The same
+documents exist in Korean ([절차](../../../docs/llm-skills/artwork-split.md), [지시문](../../../docs/llm-skills/artwork-split-prompts.md));
+read one language only. Answer in the user's language.
 
 - Do not skip the pose check and go straight to helper pictures.
 - Replace the base artwork with a neutral picture only after the user has approved it.
