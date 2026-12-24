@@ -2,7 +2,7 @@
 
 <!-- Korean section: made from README.ko.md by docs/sync_readme.py --write. Edit README.ko.md instead. -->
 <details lang="ko">
-<summary><b>한국어 설명</b> (눌러서 펼치기)</summary>
+<summary><b>한국어 설명</b> (펼치기 / 접기)</summary>
 
 **[▶ 실시간 데모 — 말하는 초상](https://gawen2k.github.io/Morph2D-Core/?lang=ko)** — 초상 네 개가 브라우저에서 고개를 돌리고, 시선을 옮기고, 말하고, 표정을 바꾼다 (English / 한국어).
 
@@ -14,7 +14,7 @@
 
 Morph2D는 Python 제작 도구를 갖춘 범용 2D 메시 애니메이션 엔진이다. LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수한다. 원하는 움직임을 설명하면 LLM이 리깅을 만들거나 고치고, 사람은 렌더링한 결과를 확인한다. 완성한 모델은 독립 C++20 런타임이 Python과 LLM 없이 재생한다.
 
-- **제작** — Python API와 C++ 바인딩으로 파츠를 조립하고 리깅을 수정한다. [부분 수정과 복구](docs/specs/authoring.md)로 천만 수정하고 이전 버전을 복원할 수 있다.
+- **제작** — Python API와 C++ 바인딩으로 파츠를 조립하고 리깅을 수정한다. [부분 수정과 복구](docs/specs/authoring.md)로 깃발의 천 부분만 고치거나 이전 버전을 복원할 수 있다.
 - **피드백** — LLM이 자세별 렌더링과 수치 검증 결과를 비교하며 모델을 다듬는다. [자세 진단·모션·리깅](docs/specs/playback.md) 도구로 결함을 수정하고 방향별 시트를 출력한다.
 - **레이어 리깅** — PSD·OpenRaster·PNG 원화를 레이어로 조립하고, 머리카락과 옷감의 흔들림을 물리로 만들고, 뒤집힘·틈·튐을 검사한다([레이어 리깅과 재생](docs/specs/layered.md)).
 - **드러난 그림 검사** — [`authoring.exposure`](docs/specs/exposure.md)는 움직일 때 드러나는 잘린 가장자리, 단색 면, 배경의 자국, 레이어 사이의 틈과 화면 이탈을 자세와 좌표로 알려 준다.

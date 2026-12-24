@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BEGIN = '<!-- Korean section: made from README.ko.md by docs/sync_readme.py --write. Edit README.ko.md instead. -->\n'
 END = '<!-- End of the Korean section -->\n'
-SUMMARY = '<b>한국어 설명</b> (눌러서 펼치기)'
+SUMMARY = '<b>한국어 설명</b> (펼치기 / 접기)'
 
 
 def folded(korean):
