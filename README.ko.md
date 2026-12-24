@@ -10,23 +10,21 @@
 
 이 페이지는 자체 WebGL2 미리보기 플레이어를 쓴다. [이전 데모](https://gawen2k.github.io/Morph2D-Core/expressions/)는 A(당시 이름 E3)의 표정을 WebAssembly로 재생해 비교한다. 두 음성 모델은 데모 페이지에만 들어 있다. Morph2D에는 음성 엔진이 없으며 어떤 음성이든 그에 맞춘 입 동작을 받아 재생한다.
 
-Morph2D는 LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수하는 범용 2D 애니메이션 프로젝트다.
+Morph2D는 Python 제작 도구를 갖춘 범용 2D 메시 애니메이션 엔진이다. LLM이 일러스트에 움직임을 만들고 사람이 재생 결과를 검수한다. 원하는 움직임을 설명하면 LLM이 리깅을 만들거나 고치고, 사람은 렌더링한 결과를 확인한다. 완성한 모델은 독립 C++20 런타임이 Python과 LLM 없이 재생한다.
 
-- **제작** — Python API와 C++ 바인딩으로 파츠를 조립하고 리깅을 수정한다.
-- **피드백** — LLM이 자세별 렌더링과 수치 검증 결과를 비교하며 모델을 다듬는다.
+- **제작** — Python API와 C++ 바인딩으로 파츠를 조립하고 리깅을 수정한다. [부분 수정과 복구](docs/specs/authoring.md)로 깃발의 천 부분만 고치거나 이전 버전을 복원할 수 있다.
+- **피드백** — LLM이 자세별 렌더링과 수치 검증 결과를 비교하며 모델을 다듬는다. [자세 진단·모션·리깅](docs/specs/playback.md) 도구로 결함을 수정하고 방향별 시트를 출력한다.
 - **레이어 리깅** — PSD·OpenRaster·PNG 원화를 레이어로 조립하고, 머리카락과 옷감의 흔들림을 물리로 만들고, 뒤집힘·틈·튐을 검사한다([레이어 리깅과 재생](docs/specs/layered.md)).
-- **드러난 그림 검사** — 움직일 때 드러나는 잘린 가장자리, 단색 면, 배경의 자국, 레이어 사이의 틈과 화면 이탈을 자세와 좌표로 알려 준다([드러난 그림 검사](docs/specs/exposure.md)).
-- **재생** — C++20 런타임이 제작 환경 없이 완성된 모델을 실행한다.
+- **드러난 그림 검사** — [`authoring.exposure`](docs/specs/exposure.md)는 움직일 때 드러나는 잘린 가장자리, 단색 면, 배경의 자국, 레이어 사이의 틈과 화면 이탈을 자세와 좌표로 알려 준다.
+- **재생** — C++20 런타임이 제작 환경 없이 완성된 모델을 실행한다. [SDK 설치와 재생 예제](docs/dev/playback.md)에는 독립 C++ 앱, 대화와 달리기, Godot 확장과 단일 HTML 재생 절차가 있다. [Godot 예제](docs/dev/godot.md)는 선택 사항이며 Linux ARM64에서 검증했다.
 
-[모델 v1](docs/specs/model-v1.md)은 단일 파라미터로 텍스처 메시를 변형한다. [깃발 예제](examples/flag.m2d)는 Python에서 만든 모델을 C++20 플레이어로 재생하고 다섯 자세의 좌표와 RGBA를 비교한다. [빌드와 검증](docs/dev/setup.md)을 참고한다. [부분 수정과 복구](docs/specs/authoring.md)로 천만 수정하고 이전 버전을 복원할 수 있다. [Godot 예제](docs/dev/godot.md)는 Linux ARM64에서 검증했다. [모델 v2](docs/specs/model-v2.md)에서는 [깃대 회전과 천의 휘어짐](examples/hierarchy.m2d)을 두 축으로 제어한다. [모델 v3](docs/specs/model-v3.md)에는 두 축 키 디포머와 불투명도 키가 있고 디포머 256개, 파일 32 MiB까지 쓸 수 있다.
-
-[자세 진단·모션·리깅](docs/specs/playback.md)으로 결함을 수정하고 방향별 시트를 출력한다. [SDK 설치와 재생 예제](docs/dev/playback.md)에는 독립 C++ 앱, 대화와 달리기, Godot 확장과 단일 HTML 재생 절차가 있다.
+[모델 v1](docs/specs/model-v1.md)은 단일 파라미터로 텍스처 메시를 변형한다. [모델 v2](docs/specs/model-v2.md)는 여러 축과 계층 디포머를 더한다. [모델 v3](docs/specs/model-v3.md)에는 두 축 키 디포머와 불투명도 키가 있고 디포머 256개, 파일 32 MiB까지 쓸 수 있다. [깃발 예제](examples/flag.m2d)는 Python에서 만든 모델을 C++20 플레이어로 재생하고 다섯 자세의 좌표와 RGBA를 비교한다. [깃대 예제](examples/hierarchy.m2d)는 깃대 회전과 천의 휘어짐을 두 축으로 제어한다.
 
 이 공개판에는 범용 런타임과 제작 도구, 예제 소스가 들어 있다.
 
 ## 초상 스킬
 
-코딩 에이전트가 그림에서 움직이는 초상까지 만드는 절차다. Claude(`.claude/skills`), Codex(`.agents/skills`), Grok(`.grok/skills`)용 진입 파일이 있다. 절차 문서와 [조립 도구](docs/specs/assemble.md) 설명은 한국어와 [영어](README.md#portrait-skills)로 있고 이미지 생성 지시문은 영어다.
+코딩 에이전트가 그림에서 움직이는 초상까지 만드는 절차다. Claude(`.claude/skills`), Codex(`.agents/skills`), Grok(`.grok/skills`)용 진입 파일이 있다. 절차 문서와 [조립 도구](docs/specs/assemble.md) 설명은 한국어와 [영어](README.md#portrait-skills)로 있고 이미지 생성 지시문은 영어다. 절차 문서가 가리키는 다른 명세는 한국어로만 있다.
 
 | 스킬 | 쓰는 때 | 결과 |
 | --- | --- | --- |
@@ -44,9 +42,6 @@ python3 -m authoring.assemble build/author/libmorph2d_authoring.so pieces build/
 [시차 초상 변환기](docs/specs/parallax.md)는 완성한 레이어를 고개 좌우·상하·기울임과 입 모양이 있는 v3 모델로 바꾼다. 머리카락 물리, 눈 깜박임, 시선, 표정은 넣지 않는다. `fit`은 고개를 끝까지 움직여도 머리가 화면 안에 남도록 인물을 줄이고, `convert --check`는 끝 자세 15개에서 드러난 그림을 찾는다. 데모 페이지의 인물도 읽을 수 있다. 아래 빌드의 제작 라이브러리와 libwebp가 필요하다.
 
 ```sh
-cmake -S . -B build/author -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DMORPH2D_AUTHORING=ON -DPython3_EXECUTABLE="$(command -v python3)"
-cmake --build build/author
 curl -L https://gawen2k.github.io/Morph2D-Core/ -o build/demo.html
 python3 -m authoring.parallax_page build/demo.html A build/a
 python3 -m authoring.parallax fit build/author/libmorph2d_authoring.so build/a/source.json build/a-fitted --measure
@@ -57,7 +52,7 @@ python3 -m authoring.parallax convert build/author/libmorph2d_authoring.so build
 
 ## 빌드와 첫 재생
 
-C++20 컴파일러, CMake 3.20 이상, Ninja가 필요하다. 독립 SDK와 Python 제작 도구는 Linux ARM64에서 검증했다.
+C++20 컴파일러, CMake 3.20 이상, Ninja가 필요하다. 독립 SDK와 Python 제작 도구는 Linux ARM64에서 검증했다. [빌드와 검증](docs/dev/setup.md)과 [SDK 설치 안내](docs/dev/playback.md)에 Python 바인딩, 독립 C++ 예제, 브라우저 재생 방법이 있다.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -66,11 +61,24 @@ ctest --test-dir build --output-on-failure
 build/morph2d_player examples/flag.m2d bend 0.5 build/flag.rgba
 ```
 
-플레이어는 정점 좌표와 그리기 순서를 JSON으로 출력하고, 96 × 96 RGBA 프레임을 `build/flag.rgba`에 저장한다.
+플레이어는 정점 좌표와 그리기 순서를 JSON으로 출력하고, 96 × 96 RGBA 프레임을 `build/flag.rgba`에 저장한다. 비공개 취약점 제보는 [보안 정책](SECURITY.md)을 참고한다.
+
+## Linux에서 Python 제작 도구 쓰기
+
+Python 3.12가 있으면 선택 기능인 제작 라이브러리를 빌드하고 깃발 모델을 만들 수 있다. 제작 도구는 Python 표준 라이브러리만 쓴다.
+
+```sh
+cmake -S . -B build/author -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DMORPH2D_AUTHORING=ON -DPython3_EXECUTABLE="$(command -v python3)"
+cmake --build build/author
+ctest --test-dir build/author --output-on-failure
+python3 -m authoring.flag build/author/libmorph2d_authoring.so build/authored-flag.m2d
+build/author/morph2d_player build/authored-flag.m2d bend 0.5 build/authored-flag.rgba
+```
 
 ## 라이선스와 크레딧
 
-[MIT 라이선스](LICENSE)로 배포한다. 선택 의존성은 [외부 의존성 고지](THIRD_PARTY_NOTICES.md), 비공개 취약점 제보는 [보안 정책](SECURITY.md)을 참고한다.
+[MIT 라이선스](LICENSE)로 배포한다. 선택 의존성과 재배포 조건은 [외부 의존성 고지](THIRD_PARTY_NOTICES.md)를 참고한다.
 
 [MOTISOFT](https://motisoft.net)에서 바이브 코딩으로 개발했다. 자연어와 AI 코딩 에이전트로 엔진을 개발하고, 코드와 렌더링 결과를 검수하며 개선한다.
 
