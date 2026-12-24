@@ -4,8 +4,8 @@
 
 **[▶ Live demo — Talking portraits](https://gawen2k.github.io/Morph2D-Core/)** — three portraits that turn, look around, talk and change expression in your browser (English / 한국어).
 
-- **E3** was made with the [artwork-draw skill](docs/llm-skills/artwork-draw.md) from the image generation step on, drawn in separate layers.
-- **D1** and **G3** were made with the [artwork-split skill](docs/llm-skills/artwork-split.md) by splitting finished artwork into layers.
+- **E3** was made with the [artwork-draw skill](docs/llm-skills/artwork-draw.en.md) from the image generation step on, drawn in separate layers.
+- **D1** and **G3** were made with the [artwork-split skill](docs/llm-skills/artwork-split.en.md) by splitting finished artwork into layers.
 - **Voice:** Korean lines are spoken by [PulipTTS](https://github.com/heavyrain39/PulipTTS) and English lines by [mesm-tts](https://huggingface.co/mesmertech/mesm-tts), two open-source text-to-speech models (both Apache-2.0) that run on the visitor's device. The lips, captions and expressions follow the sound lengths they report, and each expression has its own lines and tone of voice. A voice is loaded only when it is turned on: about 10 MB for Korean, about 5 MB for each English speaker.
 
 The page uses its own WebGL2 preview player. The [earlier demo](https://gawen2k.github.io/Morph2D-Core/expressions/) compares E3 expressions with realtime WebAssembly playback. Both speech models are part of the demo page only; Morph2D itself has no speech engine and accepts mouth motion from any voice.
@@ -15,29 +15,31 @@ Morph2D is a general-purpose 2D mesh animation engine with Python authoring tool
 - **Author** with the Python API and C++ bindings. Assemble parts, adjust rigs, and [revise or restore a model](docs/specs/authoring.md).
 - **Review** rendered poses and numerical diagnostics with the [pose inspection, motion, and rigging tools](docs/specs/playback.md).
 - **Rig layers** from PSD, OpenRaster or PNG artwork, add hair and cloth physics, and check poses for flips, gaps and jumps with the [layered rigging tools](docs/specs/layered.md) (guide in Korean).
+- **Check uncovered artwork.** [`authoring.exposure`](docs/specs/exposure.md) (guide in Korean) finds what the rest pose hides and a movement brings to light: cut layer edges, flat fills, leftovers in the background, gaps between layers and parts that leave the canvas.
 - **Play** finished models using the [standalone SDK](docs/dev/playback.md) or try the [optional Godot example](docs/dev/godot.md), which was tested on Linux ARM64.
 
 The [v1 model format](docs/specs/model-v1.md) deforms a textured mesh using one parameter. The [v2 format](docs/specs/model-v2.md) adds multiple axes and hierarchical deformers. The [v3 format](docs/specs/model-v3.md) adds deformers keyed on two axes, opacity keys, up to 256 deformers and 32 MiB files. Try the [flag](examples/flag.m2d) and [hierarchy](examples/hierarchy.m2d) examples to see the first two formats in action.
 
 ## Portrait skills
 
-Two skills guide a coding agent from a picture to a movable portrait. Entry files are included for Claude (`.claude/skills`), Codex (`.agents/skills`) and Grok (`.grok/skills`). The procedures are written in Korean and the image generation prompts in English.
+Two skills guide a coding agent from a picture to a movable portrait. Entry files are included for Claude (`.claude/skills`), Codex (`.agents/skills`) and Grok (`.grok/skills`). The procedures are available in English and [Korean](README.ko.md#초상-스킬); the format specifications they link to are in Korean.
 
 | Skill | Use it when | Result |
 | --- | --- | --- |
-| [artwork-draw](docs/llm-skills/artwork-draw.md) ([prompts](docs/llm-skills/artwork-draw-prompts.md)) | You are creating a character, or may redraw one | Back hair, face, crown and front strands generated as complete pieces |
-| [artwork-split](docs/llm-skills/artwork-split.md) ([prompts](docs/llm-skills/artwork-split-prompts.md)) | An existing picture must keep its exact shapes | Layers cut from the artwork, with helper pictures for the hidden parts |
+| [artwork-draw](docs/llm-skills/artwork-draw.en.md) ([prompts](docs/llm-skills/artwork-draw-prompts.en.md)) | You are creating a character, or may redraw one | Back hair, face, crown and front strands generated as complete pieces |
+| [artwork-split](docs/llm-skills/artwork-split.en.md) ([prompts](docs/llm-skills/artwork-split-prompts.en.md)) | An existing picture must keep its exact shapes | Layers cut from the artwork, with helper pictures for the hidden parts |
 
 The skills describe the steps, measurements and checks. `authoring.artwork` cuts a layer along paths you supply, but the repository has no automatic tool that finds the parts or cleans up the layers. The artwork-draw skill has been tested end to end on one portrait.
 
-The [parallax converter](docs/specs/parallax.md) turns the finished layers into a v3 model with head turn, nod, tilt and mouth shapes. It does not add hair physics, blinking, gaze or expressions. It can also read a figure from the demo page. This needs the authoring bridge from the build below and libwebp:
+The [parallax converter](docs/specs/parallax.md) turns the finished layers into a v3 model with head turn, nod, tilt and mouth shapes. It does not add hair physics, blinking, gaze or expressions. `fit` shrinks a figure until the head stays inside the canvas at the end of every movement, and `convert --check` looks for uncovered artwork at 15 end poses. The converter can also read a figure from the demo page. This needs the authoring bridge from the build below and libwebp:
 
 ```sh
 curl -L https://gawen2k.github.io/Morph2D-Core/ -o build/demo.html
 python3 -m authoring.parallax_page build/demo.html E3 build/e3
+python3 -m authoring.parallax fit build/author/libmorph2d_authoring.so build/e3/source.json build/e3-fitted --measure
 python3 -m authoring.parallax describe build/e3/source.json build/e3/rig.json
 python3 -m authoring.parallax convert build/author/libmorph2d_authoring.so build/e3/rig.json build/e3-model \
-  --pose rest:0,0,0 --pose turn:15,-10,16
+  --pose rest:0,0,0 --pose turn:15,-10,16 --check
 ```
 
 ## Build and test

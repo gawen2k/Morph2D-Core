@@ -77,12 +77,32 @@
 LIB=build/author/libmorph2d_authoring.so
 python3 -m authoring.parallax describe work/source.json work/rig.json
 python3 -m authoring.parallax convert "$LIB" work/rig.json work/out \
-  --pose rest:0,0,0 --pose turn:15,-10,16 --pose say:0,0,0,a
+  --pose rest:0,0,0 --pose turn:15,-10,16 --pose say:0,0,0,a --check
 ```
 
 `describe`는 `--mesh`와 `--limits YAW PITCH TILT`를 받는다. `convert`는 `rig.m2d`, `summary.json`과 자세별 PNG를 쓴다. `--pose 이름:yaw,pitch,tilt[,viseme]`마다 렌더링하고 기준 식과의 정점 오차(px)를 `summary.json`의 `poses`에 적는다. 정점 오차는 그리는 파츠만 재며 마스크 원본은 포함하지 않는다. `--plain`은 v2 모델을 만든다.
 
 `convert --exact`는 자세마다 기준 위치를 정점 키에 직접 넣은 한 자세짜리 모델(`baked`, 축 `t` 0→1, 디포머 없음)로 렌더링한다. 리그를 나누는 오차가 없으므로 샘플링과 합성 방식만으로 생기는 차이의 바닥을 잰다.
+
+`convert --check`는 입을 다문 끝 자세 15개(정지, 축마다 양 끝, 세 축의 모서리 여덟 개)에서 [드러난 그림 검사](exposure.md)를 한다. 머리 레이어(`back`·`side`·`loose`와 `crown`)만 결을 보고 `still` 레이어를 배경으로 쓴다. `exposure.json`과 종류마다 가장 심한 자세의 덧칠 그림 `exposure_<yaw>_<pitch>_<tilt>.png`를 쓰고, 문제마다 JSON 한 줄을 출력한다. 결함이 있으면 파일을 모두 쓴 뒤 종료 코드 1로 끝난다. `--baseline 앞판/exposure.json`을 주면 앞 판보다 나빠진 항목을 `worse`로 함께 알려 준다.
+
+### 여백 맞추기
+
+고개를 끝까지 움직였을 때 머리가 화면을 벗어나면 `fit`이 배경을 뺀 모든 레이어를 같은 비율로 줄이고 옮긴다. `describe`보다 먼저 실행한다.
+
+```sh
+python3 -m authoring.parallax fit "$LIB" work/source.json work/fitted --measure  # 재기만 한다
+python3 -m authoring.parallax fit "$LIB" work/source.json work/fitted --margin 27
+```
+
+- 레이어마다 알파 40을 넘는 윤곽을 `Rig.turn`으로 끝 자세에 옮겨 캔버스 네 변까지의 거리를 잰다. 음수면 화면 밖이다. 출력의 `before`와 `after`에 변마다 가장 좁은 거리와 그 레이어·자세가 있다.
+- `--margin`은 남길 px이며 기본값은 캔버스 폭의 2%다. 머리 흔들림과 바람은 재지 않으므로 흔들림이 크면 더 준다.
+- 옮기기만 해도 되면 비율은 1이고 정수 px만 옮긴다. 이때 픽셀은 바뀌지 않는다.
+- 그림이 캔버스에서 이미 잘린 변(`cut`)에는 여백을 두지 않고 그 변에 붙인 채 줄인다. 흉상의 아랫변이 여기에 해당한다. 마주 보는 두 변이 모두 잘려 있으면 줄였을 때 잘린 면이 드러나므로 오류로 끝난다. 이때는 인물을 작게 다시 그린다.
+- 레이어는 알파를 곱한 색 공간에서 Lanczos로 한 번만 줄인다. 같은 그림에 되풀이해서 쓰지 않는다. `stats`의 측정값도 함께 바꾸며 모르는 측정값이 있으면 오류로 끝난다.
+- 출력 폴더는 비어 있어야 한다. `kind`가 `still`인 레이어는 그대로 복사한다.
+
+사람이 92%, 이동 (61, 115.84)로 줄여 확정한 초상에 같은 여백 26.5px를 주었더니 92%, (60.3, 115.8)을 골랐다. 확정한 값으로 줄인 레이어 다섯 개는 알파가 같고 색 차이가 1 이하였다(2026-12-24 KST).
 
 `compare`는 기준 PNG와 렌더링을 비교한다. `--cell X,Y 렌더.png 결과.png`마다 기준 그림의 (X, Y)부터 렌더링 크기만큼 잘라 `images.difference` 결과를 JSON 한 줄로 출력하고, 기준·렌더링·차이 4배를 나란히 붙인 PNG를 쓴다. `--ignore W,H`는 칸마다 왼쪽 위 W×H를 비교에서 뺀다(기준 그림에 찍힌 글자용). 칸이 기준 그림 밖으로 나가면 비교하지 않고 오류로 끝난다.
 

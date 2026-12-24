@@ -147,6 +147,83 @@ class ParallaxTest(unittest.TestCase):
         self.assertLessEqual(parallax.convert(stiff, grid=8, tilt_step=.05).summary["most_samples"], 25)
         parallax.convert(wide, grid=16, tilt_step=1, plain=True)
 
+    def source(self, change=lambda layer: layer["box"], shift=0):
+        """The drawn layers with their boxes changed; the figure and its measurements shifted sideways."""
+        source = json.loads((self.folder / "source.json").read_text())
+        for layer in source["layers"]:
+            if layer["id"] != "paper":
+                layer["box"] = change(layer)
+                layer["box"][0] += shift
+        source["stats"] = parallax._moved_stats(source["stats"], 1, shift, 0)
+        return source
+
+    def test_check_looks_at_hair_and_backdrop(self):
+        found = parallax.check(self.rt, self.full, self.textures)
+        self.assertEqual(len(found.poses), 15)
+        self.assertEqual(found.poses[0], {"yaw": 0, "pitch": 0, "tilt": 0})
+        self.assertFalse([issue for issue in found.issues if issue["frame"] == 0])
+        self.assertEqual([layer["id"] for layer in found.layers if layer["backdrop"]], ["paper"])
+        self.assertLessEqual({layer["id"] for layer in found.layers if layer["judged"]},
+                             {"paper", "back", "lockL", "fly"})
+        # The room fit measures on outlines is the one the rendered model has.
+        room, _ = parallax._reach(self.rig, parallax._outlines(self.source(), self.folder))
+        moving = {layer["id"] for layer in self.rig.visible() if layer["kind"] not in ("still", "body")}
+        reach = [box for pose in found.found for name, box in pose["reach"].items() if name in moving]
+        for side, seen in enumerate((min(b[0] for b in reach), min(b[1] for b in reach),
+                                     CANVAS[0] - max(b[2] for b in reach))):
+            self.assertAlmostEqual(room[side][0], seen, delta=2.5, msg=parallax.SIDES[side])
+
+    def test_fit_keeps_the_end_poses_inside(self):
+        source = self.source()
+        result = parallax.fit(source, self.folder, margin=60)
+        self.assertLess(result["scale"], 1)
+        self.assertLess(result["before"]["left"]["room"], 60)
+        self.assertTrue(all(result["after"][side]["room"] >= 59.5 for side in ("left", "top", "right")), result)
+        # The dress ends at the lower edge of the canvas. It must not float above it, and needs no room there.
+        self.assertEqual(result["cut"], ["bottom"])
+        self.assertAlmostEqual(result["shift"][1], CANVAS[1] * (1 - result["scale"]), places=2)
+        with tempfile.TemporaryDirectory() as name:
+            made = parallax.refit(self.rt, source, self.folder, Path(name), result["scale"], result["shift"])
+            self.assertEqual(json.loads((Path(name) / "source.json").read_text()), made)
+            self.assertEqual((Path(name) / "layers/paper.png").read_bytes(),
+                             (self.folder / "layers/paper.png").read_bytes())
+            dress = next(layer for layer in made["layers"] if layer["id"] == "dress")
+            self.assertEqual(dress["box"][1] + dress["box"][3], CANVAS[1])
+            parallax.Rig(parallax.describe(made, Path(name)))
+            again = parallax.fit(made, Path(name), margin=58.5)
+            self.assertEqual((again["scale"], again["shift"]), (1, [0, 0]))
+
+    def test_fit_only_moves_a_figure_that_is_small_enough(self):
+        source = self.source(shift=15)
+        result = parallax.fit(source, self.folder, margin=5)
+        self.assertEqual(result["scale"], 1)
+        self.assertTrue(result["shift"][0] < 0 and result["shift"][0] % 1 == 0, result)
+        with tempfile.TemporaryDirectory() as name:
+            made = parallax.refit(self.rt, source, self.folder, Path(name), 1, result["shift"])
+            face, box = ([layer for layer in s["layers"] if layer["id"] == "face"][0]["box"] for s in (source, made))
+            ink = [(images.bounds(*picture), picture) for picture in (
+                images.read_png((folder / "layers/face.png").read_bytes()) for folder in (self.folder, Path(name)))]
+            (x0, y0, w, h), (_, _, old) = ink[0]
+            (x1, y1, *size), (wide, _, new) = ink[1]
+            self.assertEqual((size, box[0] + x1), ([w, h], face[0] + x0 + result["shift"][0]))
+            for row in range(h):
+                a, b = 4 * ((y0 + row) * face[2] + x0), 4 * ((y1 + row) * wide + x1)
+                self.assertEqual(old[a:a + 4 * w], new[b:b + 4 * w])
+
+    def test_fit_refuses_artwork_cut_off_on_both_sides(self):
+        source = self.source(lambda layer: [0, 370, 320, 110] if layer["id"] == "dress" else layer["box"])
+        wide = [layer for layer in source["layers"] if layer["id"] == "dress"]
+        source["layers"].insert(1, dict(wide[0], id="dress2", box=[40, 370, 320, 110]))
+        with self.assertRaisesRegex(ValueError, "left and right"):
+            parallax.fit(source, self.folder, margin=60)
+        self.assertEqual(parallax.fit(source, self.folder, margin=0)["scale"], 1)
+
+    def test_measurements_that_fit_does_not_know_stop_it(self):
+        source = self.source()
+        source["stats"]["hat"] = [1, 2]
+        with self.assertRaisesRegex(ValueError, "hat"):
+            parallax.fit(source, self.folder)
+
     def test_rest_pose_is_the_plain_composite(self):
         data = self.full.model.encode()
         info, pixels = self.rt.preview_layered(data, self.full.parameters(), self.textures)
@@ -369,6 +446,28 @@ class ParallaxTest(unittest.TestCase):
         summary = json.loads((old / "summary.json").read_text())
         self.assertEqual((summary["version"], (old / "rig.m2d").read_bytes()[:9]), (2, b"morph2d 2"))
         self.assertGreater(summary["poses"]["turn"]["max"], 2)
+        # The check exits with 1 exactly when it reports a defect, and still writes everything.
+        checked = self.folder / "checked"
+        args = [sys.executable, "-m", "authoring.parallax", "convert", os.environ["MORPH2D_LIBRARY"],
+                str(self.folder / "rig.json"), str(checked), "--plain", "--check"]
+        done = subprocess.run(args, env=env, capture_output=True)
+        report = json.loads((checked / "exposure.json").read_text())
+        self.assertEqual(done.returncode, int(any(i["level"] == "defect" for i in report["issues"])), done.stderr)
+        self.assertEqual(len(done.stdout.splitlines()) - 1, len(report["issues"]))
+        self.assertEqual(len(report["poses"]), 15)
+        kinds = {i["code"] for i in report["issues"]} - {"outside"}
+        self.assertTrue(kinds)
+        self.assertTrue(1 <= len(list(checked.glob("exposure_*.png"))) <= len(kinds))
+        fitted = self.folder / "fitted"
+        said = json.loads(run("fit", os.environ["MORPH2D_LIBRARY"], self.folder / "source.json", fitted,
+                              "--margin", 20).stdout)
+        self.assertLess(said["scale"], 1)
+        self.assertTrue((fitted / "source.json").exists() and (fitted / "layers/face.png").exists())
+        with self.assertRaises(subprocess.CalledProcessError):
+            run("fit", os.environ["MORPH2D_LIBRARY"], self.folder / "source.json", fitted)
+        measured = json.loads(run("fit", os.environ["MORPH2D_LIBRARY"], fitted / "source.json", self.folder / "none",
+                                  "--margin", 18, "--measure").stdout)
+        self.assertEqual((measured["scale"], (self.folder / "none").exists()), (1, False))
         exact = self.folder / "exact"
         run("convert", os.environ["MORPH2D_LIBRARY"], self.folder / "rig.json", exact, "--exact",
             "--pose", "turn:15,10,-16", "--pose", "say:0,0,0,o")

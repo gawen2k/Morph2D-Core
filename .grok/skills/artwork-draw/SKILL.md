@@ -9,9 +9,10 @@ description: >
 
 # Rig-ready artwork · 리깅용 원화 그리기
 
-Read the [procedure](../../../docs/llm-skills/artwork-draw.md) and follow it in order. It is written in Korean;
-answer in the user's language. Use the [generation prompts](../../../docs/llm-skills/artwork-draw-prompts.md)
-(prompt text in English) for every generated picture.
+Read the [procedure](../../../docs/llm-skills/artwork-draw.en.md) and follow it in order. Use the
+[generation prompts](../../../docs/llm-skills/artwork-draw-prompts.en.md) for every generated picture. The same
+documents exist in Korean ([절차](../../../docs/llm-skills/artwork-draw.md), [지시문](../../../docs/llm-skills/artwork-draw-prompts.md));
+read one language only. Answer in the user's language.
 
 - Move on to the pieces only after the user has approved the concept picture.
 - Never patch a piece with pixels of the concept picture.

@@ -204,11 +204,11 @@ class LayeredRenderer:
                  textures: tuple[tuple[int, int, bytes], ...], *, pixel_art: bool = False):
         self._runtime = runtime
         self.canvas = canvas
-        self._textures = textures
+        self.textures = textures
         self.pixel_art = pixel_art
 
     def preview_many(self, data: bytes, parameters: dict[str, Number]) -> tuple[dict, bytes]:
-        return self._runtime.preview_layered(data, parameters, self._textures, pixel_art=self.pixel_art)
+        return self._runtime.preview_layered(data, parameters, self.textures, pixel_art=self.pixel_art)
 
 
 def _trim_mesh(part, rgba, width, height, padding):
