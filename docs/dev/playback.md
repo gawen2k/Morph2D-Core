@@ -82,6 +82,8 @@ em++ -O3 -std=c++20 -fwasm-exceptions -Iinclude src/model.cpp src/evaluate.cpp \
 python3 -m authoring.viewer build/offline.js build/lab.html build/actors/talk0.png
 ```
 
+움직이는 초상을 확인하는 화면은 따로 있다. [인물 재생 화면](../specs/page.md)을 쓴다.
+
 ## 성능 기준과 범위
 
 Linux ARM64 Neoverse-N1, GCC 13 Release에서 기본 자세 500회, 한 스레드에서 측정했다. 여덟 인스턴스는 모델을 공유하고 순차 렌더링한다. 아래는 95백분위 마이크로초와 프로세스 전체 최대 RSS이다. 명령은 [개발 환경](setup.md)의 --measure를 사용한다.

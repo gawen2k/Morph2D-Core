@@ -20,16 +20,19 @@ cmake --build build/author
 
 | The user wants | Read | Main tools |
 | --- | --- | --- |
-| A new character portrait that moves | [artwork-draw skill](docs/llm-skills/artwork-draw.en.md) | your image generator, `authoring.assemble`, then `authoring.parallax` |
+| A new character portrait that moves | [artwork-draw skill](docs/llm-skills/artwork-draw.en.md) | your image generator, `authoring.artcheck`, `authoring.character build` |
 | An existing portrait to move with its shapes unchanged | [artwork-split skill](docs/llm-skills/artwork-split.en.md) | `authoring.artwork`, then `authoring.parallax` |
-| Head turn, nod, tilt and mouth shapes from finished portrait layers | [parallax converter](docs/specs/parallax.md) | `authoring.parallax fit`, `describe`, `convert --check` |
+| A moving character file from drawn pieces or finished portrait layers | [character files](docs/specs/character.md) | `authoring.character build`, `add` |
+| One step of that again: assembly, margin, conversion, end poses | [assembler](docs/specs/assemble.en.md), [parallax converter](docs/specs/parallax.md) | `authoring.assemble`, `authoring.parallax fit`, `describe`, `convert --check` |
+| New or changed expressions, gestures, blinking, talking | [motion files and performer](docs/specs/performer.md) | a `.motion` file, `authoring.performer`, `morph2d::Performer` |
+| A page to try a character in the browser | [character page](docs/specs/page.md) | `authoring.page` (needs Emscripten the first time) |
 | Anything else in layers: full figure, animal, prop, clothing, scenery, UI | [layered rigging](docs/specs/layered.md) and the example below | `authoring.artwork`, `authoring.layered` |
 | A small change to a saved model, or an earlier version back | [revisions](docs/specs/authoring.md) | `authoring.project` |
 | Movement on a clock, directions, sprite sheets | [playback and rigging tools](docs/specs/playback.md) | `authoring.rigs`, `authoring.sheets` |
 | The model in a C++ app, a browser page or Godot | [SDK guide](docs/dev/playback.md), [Godot](docs/dev/godot.md) | `morph2d_player`, `morph2d_scene` |
 | To read or write a model file | [v1](docs/specs/model-v1.md), [v2](docs/specs/model-v2.md), [v3](docs/specs/model-v3.md), [external textures](docs/specs/external-textures.md) | `authoring.model` |
 
-`assemble`, `parallax`, `parallax_page`, `flag`, `revise_flag`, `repair_flag`, `sheets`, `viewer` and `probe` are commands: `python3 -m authoring.<name> --help`. The other modules are libraries to import.
+`artcheck`, `assemble`, `character`, `page`, `parallax`, `parallax_page`, `flag`, `revise_flag`, `repair_flag`, `sheets`, `viewer` and `probe` are commands: `python3 -m authoring.<name> --help`. The other modules are libraries to import.
 
 To try the portrait tools without artwork, take a figure out of the demo page as shown in the [README](README.md#portrait-skills).
 
@@ -102,17 +105,20 @@ It prints a sway of about ±0.41 and two empty lists. `build/author/morph2d_scen
 2. Open the pictures and look at them. A tool that reports nothing does not mean the picture looks right.
 3. Run the checks. They find different faults:
    - `authoring.quality.audit`, which includes `inspect_pose.inspect`: triangles that flip, shrink or stretch, seams that open, jumps between frames ([codes and limits](docs/specs/playback.md)).
-   - `authoring.exposure.audit`: cut edges, flat fills and gaps that were hidden at rest ([what it finds](docs/specs/exposure.md)). `convert --check` runs it for portraits.
+   - `authoring.exposure.audit`: cut edges, flat fills and gaps that were hidden at rest ([what it finds](docs/specs/exposure.md)). `convert --check` and `character build` run it for portraits.
+   - `authoring.artcheck`: pose, corners of the mouth, eyebrows, number of ears and margins of portrait artwork, before the pieces are assembled.
+   - `character build` also reports expressions that are too weak in `notes` of `report.json`. Look at `sheet.png`: it shows every expression, mouth shape and end pose.
 4. Fix the layer or the rig and render the same poses again. `images.difference` and `exposure.compare` show what changed.
 5. Give the user a page or a few stills, and say what you did not check.
 
 ## What it does not do
 
-- `authoring.parallax` makes head turn, nod, tilt and mouth shapes. It does not make blinking, gaze, expressions or moving hair. The demo page does these in its own code, and this repository has no tool that builds such a page.
-- There is no speech engine. Mouth shapes can follow any voice whose sound timings you supply.
+- The portrait tools need a three-quarter view with one visible ear. A frontal view with both ears was tried and given up; the assembler cannot handle it. Glasses and hair ornaments do not move separately.
+- There is no speech engine. `speak` makes mouth shapes from Korean or English text, and they can follow any voice whose sound timings you supply.
+- The public demo pages are built separately from `authoring.page` and contain two voice models that are not in this repository.
 - Nothing finds the parts of a finished picture for you. `artwork.split_layer` cuts along paths you give it.
 - Portraits were tested up to 15° of turn, 10° of nod and 16° of tilt. A larger turn needs artwork drawn from another angle.
-- The artwork-draw procedure has been carried through on two portraits in a similar style. Expect to adjust it for other styles.
+- The artwork-draw procedure has been carried through on six portraits of women, from anime styles to realistic proportions. Expect to adjust it for other styles.
 - Tested on Linux ARM64; CI runs on Ubuntu x86-64.
 
 ## Rules
@@ -120,11 +126,11 @@ It prints a sway of about ±0.41 and two empty lists. `build/author/morph2d_scen
 - Before sending a picture to an external image service, name the picture and the purpose and get the user's approval.
 - For a new portrait, get the concept picture approved before drawing the pieces.
 - Keep the user's originals unchanged and write each version to a new folder.
-- Use only artwork the user has the right to use, and do not commit it here.
+- Use only artwork the user has the right to use, and do not commit it here. Character files and pages that contain a character are artwork too.
 
 ## Changing this repository
 
-- Keep changes small and run the tests, which take a few minutes: `ctest --test-dir build/author --output-on-failure`. For one area, set `MORPH2D_LIBRARY`, `MORPH2D_PLAYER` and `MORPH2D_SCENE` to the built files and run `python3 -m unittest discover -s tests -p "test_authoring_layered.py"`.
+- Keep changes small and run the tests, which take a few minutes: `ctest --test-dir build/author --output-on-failure`. For one area, set `MORPH2D_LIBRARY`, `MORPH2D_PLAYER` and `MORPH2D_SCENE` to the built files and run `python3 -m unittest discover -s tests -p "test_authoring_layered.py"`. The browser part of `test_authoring_page.py` is skipped unless `MORPH2D_PAGE_ENGINE` is set ([how](docs/specs/page.md)); run it after changing `web/`.
 - The runtime (`include/`, `src/`) stays free of Python and other dependencies. Preview and playback use the same engine code.
 - Write code comments and commit messages in English.
 - `README.md` contains a copy of `README.ko.md`. After editing either one, change the other to match and run `python3 docs/sync_readme.py --write`. CI compares them.

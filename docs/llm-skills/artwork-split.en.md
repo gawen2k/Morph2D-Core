@@ -26,7 +26,7 @@ Measure the following before making helper pictures. The centre of an eye is the
 | Sideways lean | Angle between the line through both eye centres and the horizontal | within ±5° |
 | Lowered or raised | Eye line to the centre of the ear ÷ eye line to the centre of the mouth | 0.25–0.50 |
 | Direction | Midpoint of the eyes to the tip of the nose along the eye line ÷ distance between the eyes | 0.22 or less recommended |
-| Expression | Look | Eyes open with most of the iris visible, mouth closed |
+| Expression | Look | Eyes open with most of the iris visible, mouth closed, a [neutral expression](artwork-draw.en.md#neutral-expression) without smile or frown |
 | Covering | Look | No strand crosses an eye, most of the jaw line and neck visible |
 | Strands | Zoom in three times | Thin strands and flyaway hairs continuous from root to tip |
 
@@ -46,7 +46,7 @@ Do not use the ratio of eye-to-nose and eye-to-mouth distance. It is 0.62 for bo
 
 Do not throw away artwork that fails, and do not continue with it as it is.
 
-1. Make a neutral picture of the same character with the [neutral pose prompt](artwork-split-prompts.en.md#neutral-pose). A mild three-quarter view is the default. A frontal view gives a symmetric range, but it looks flatter and both ears have to be handled.
+1. Make a neutral picture of the same character with the [neutral pose prompt](artwork-split-prompts.en.md#neutral-pose). A mild three-quarter view is the default. A frontal view looks flatter, and the assembler does not accept two ears. If the purpose is a motion that must be equal on both sides, such as shaking the head, read [motions and pose](artwork-draw.en.md#motions-and-pose) first.
 2. Measure it again with the table in section 1.
 3. Show it next to the original and **get the user's approval.** List what changed: shape and colour of the eyes, eyebrows, beauty marks and freckles, jaw line, hairstyle, clothing, expression. A redrawn face is never exactly the original.
 4. Use the approved picture as the new base artwork. Keep the earlier artwork to compare the impression and the pose.
@@ -247,11 +247,12 @@ An expression is a set of values per part, not a new picture of the face. Move b
 |---|---|---|---|---|
 | Smile | slightly raised | 12 % less open | corners up, 5 % wider | faint blush |
 | Joy | raised | smiling-eye picture | corners further up, 9 % wider | strong blush, head tilted 3° |
-| Surprise | raised high | 28 % more open | "oh" shape about half open | head raised 3° |
+| Surprise | raised high | 28 % more open | "ah" shape a little less than half open, 15 % narrower | head raised 3° |
 | Worry | only the inner ends raised, outer ends lowered | 6 % less open, looking down | corners down, 5 % narrower | head lowered 3°, tilted 2.5° to the other side |
 | Anger | inner ends lowered and drawn together, outer ends raised | 12 % less open, upper eyelid 15 % lower on the nose side | corners down, 8 % narrower | faint blush, head lowered 4° |
 
 - Do not make smiling eyes by bending the closed eyes; use the joy picture.
+- A smile looks natural only if the eyes smile too. If only the eyebrows and the mouth smile, it looks put on.
 - Clip the blush to the face.
 - If the eyebrows of the artwork already look angry, worry and surprise come out weak. Adjust the eyebrow values per character.
 - While the character speaks, keep adding the corners and width of the expression.
