@@ -1,0 +1,17 @@
+morph2d_motion 1
+id ask
+title ko 물어보기
+title en Asking
+group ask
+play once
+start question
+length 1.6
+fade 0.4 0.6
+track pitch
+key 0 2.5
+track tilt
+key 0 2
+track brow_in
+key 0 0.38
+track brow_out
+key 0 0.38

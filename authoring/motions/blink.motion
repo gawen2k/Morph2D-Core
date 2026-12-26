@@ -1,0 +1,19 @@
+morph2d_motion 1
+id blink
+title ko 깜박임
+title en Blink
+group blink
+play loop
+start always
+length 0.34
+pause 2.4 5.6
+track blink_l
+key 0 0
+key 0.1 1
+key 0.16 1
+key 0.34 0
+track blink_r
+key 0 0
+key 0.1 1
+key 0.16 1
+key 0.34 0

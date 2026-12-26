@@ -1,0 +1,42 @@
+morph2d_motion 1
+id nod
+title ko 끄덕임
+title en Nod
+group gesture
+play once
+length 1.6
+fade 0.05 0.25
+track pitch
+key 0 0
+key 0.14 2.5
+key 0.42 -10
+key 0.54 -10
+key 0.82 1
+key 1.08 -8
+key 1.18 -8
+key 1.6 0
+# the eyes close on the first nod
+track blink_l
+key 0 0
+key 0.2 0
+key 0.36 1
+key 0.56 1
+key 0.74 0
+key 1.6 0
+track blink_r
+key 0 0
+key 0.2 0
+key 0.36 1
+key 0.56 1
+key 0.74 0
+key 1.6 0
+track lid
+key 0 0
+key 0.9 0
+key 1.1 -0.3
+key 1.6 0
+track smile
+key 0 0
+key 0.4 0.45
+key 1.2 0.45
+key 1.6 0

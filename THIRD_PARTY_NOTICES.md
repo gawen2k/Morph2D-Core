@@ -12,7 +12,7 @@ contains source and example data. It does not bundle either runtime.
   notices when redistributing either component and consult the
   [Godot attribution guide](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)
   for notices covering dependencies in the Godot export.
-- The optional browser example uses a separately installed
+- The optional browser example and the character page (`authoring.page`) use a separately installed
   [Emscripten toolchain](https://emscripten.org/docs/introducing_emscripten/emscripten_license.html).
   For a compiled viewer, review the notices for the runtime and libraries
   included by the toolchain version and build settings you use.

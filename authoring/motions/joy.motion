@@ -1,0 +1,45 @@
+morph2d_motion 1
+id joy
+title ko 기쁨
+title en Joy
+group expression
+play loop
+length 6.2
+fade 0.3 0.4
+track brow_in
+key 0 0.31
+track brow_out
+key 0 0.38
+track brow_mid
+key 0 0.31
+track lid
+key 0 -0.16
+track smile
+key 0 0.87
+track wide
+key 0 0.09
+track blush
+key 0 1
+track tilt
+key 0 3
+track pitch
+key 0 2
+# laughing eyes: shut most of the time
+track joy step
+key 0 1
+track blink_l fixed
+key 0 1
+key 1.75 1
+key 1.95 0
+key 3 0
+key 3.2 1
+key 6.2 1
+track blink_r fixed
+key 0 1
+key 1.75 1
+key 1.95 0
+key 3 0
+key 3.2 1
+key 6.2 1
+mouth
+cue 0 I 0.9

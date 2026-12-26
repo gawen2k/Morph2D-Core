@@ -1,0 +1,7 @@
+morph2d_motion 1
+id calm
+title ko 평온
+title en Calm
+group expression
+play hold
+fade 0.35 0.45

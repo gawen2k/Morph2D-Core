@@ -26,7 +26,7 @@ PIECES = ("body", "segb", "concept", "alt", "joy", "m_e", "m_i", "m_o", "back", 
 OPTIONAL = {"joy", "m_e", "m_i", "m_o", "neck"}
 HAIR = ("back", "crown", "lockL", "lockR")
 CUT = ("face", "ear")
-LAYERS = ("paper", "neck", "chin", "dress", "ear", "face", "nose", "mA", "mE", "mI", "mO", "lipLower", "lipUpper", "fly",
+LAYERS = ("paper", "neck", "chin", "dress", "ear", "face", "nose", "mA", "tA", "mE", "tE", "mI", "mO", "lipLower", "lipUpper", "fly",
           *HAIR, *(part + side for part in ("sock", "white", "iris", "lash", "closed", "joy", "brow") for side in "LR"))
 Picture = tuple[int, int, bytes]
 
@@ -37,7 +37,7 @@ VALUES = {
     "match": "box", "mouth_zone": "box", "mouth_box": "box", "lobe": "box",
     "split": "x", "jaw": "jaw", "iris_ink_left": "inks", "iris_ink_right": "inks", "neck_from": "pair",
     "paper_blue": "number", "warm": "number", "tips_below": "number", "hair_green": "number", "hair_blue": "number",
-    "root_line": "number", "jaw_shade": "shares", "dress_top": "number",
+    "root_line": "number", "jaw_shade": "shares", "forehead_shade": "shares", "dress_top": "number",
 }
 SIZES = {"colour": 3, "patch": 3, "box": 4, "x": 1, "jaw": 3, "inks": 6, "shares": 3, "pair": 2, "number": 1}
 

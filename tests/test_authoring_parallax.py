@@ -105,6 +105,7 @@ class ParallaxTest(unittest.TestCase):
         cls.full = parallax.convert(cls.rig, grid=16)
         cls.plain = parallax.convert(cls.rig, plain=True, grid=16)
         cls.textures = cls.full.load(cls.folder)
+        cls.plain_textures = cls.plain.load(cls.folder)
 
     @classmethod
     def tearDownClass(cls):
@@ -128,6 +129,25 @@ class ParallaxTest(unittest.TestCase):
                  for layer in self.description["layers"]]
         with self.assertRaises(ValueError):
             parallax.convert(parallax.Rig(dict(self.description, layers=clash)), grid=16)
+
+    def test_only_hair_that_lies_on_the_dress_is_held_by_it(self):
+        def pinned(back):
+            source = json.loads((self.folder / "source.json").read_text())
+            box = next(layer for layer in source["layers"] if layer["id"] == "back")["box"]
+            with tempfile.TemporaryDirectory() as name:
+                _source(Path(name))
+                (Path(name) / "layers" / "back.png").write_bytes(images.png(*box[2:], back(*box[2:])))
+                made = parallax.describe(source, Path(name), mesh=12)
+            return next(layer for layer in made["layers"] if layer["id"] == "back").get("pin")
+
+        def bob(width, height):
+            """Hair of the same box that ends above the dress but for one strand of three columns."""
+            pixels = bytearray(_draw(width, height, (70, 50, 40), "full"))
+            for y in range(height - 40, height):
+                pixels[4 * (y * width + 3):4 * (y + 1) * width] = bytes(4 * (width - 3))
+            return bytes(pixels)
+        self.assertEqual(pinned(lambda width, height: _draw(width, height, (70, 50, 40), "oval")), [170, 340])
+        self.assertIsNone(pinned(bob))
 
     def test_a_mirrored_picture_turns_like_the_mirror_image(self):
         # With a strand on the far side and one below it, which the shared drawing lacks.
@@ -204,7 +224,8 @@ class ParallaxTest(unittest.TestCase):
         # Layers that follow the tilt fully have no such stage, so the step does not matter to them.
         stiff = [layer for layer in self.description["layers"] if layer["kind"] in ("still", "body", "head")]
         stiff = parallax.Rig(dict(self.description, layers=stiff))
-        self.assertLessEqual(parallax.convert(stiff, grid=8, tilt_step=.05).summary["most_samples"], 25)
+        fine, coarse = (parallax.convert(stiff, grid=8, tilt_step=step).summary["most_samples"] for step in (.05, 4))
+        self.assertEqual(fine, coarse)
         parallax.convert(wide, grid=16, tilt_step=1, plain=True)
 
     def source(self, change=lambda layer: layer["box"], shift=0):
@@ -288,7 +309,7 @@ class ParallaxTest(unittest.TestCase):
         data = self.full.model.encode()
         info, pixels = self.rt.preview_layered(data, self.full.parameters(), self.textures)
         self.assertEqual(parallax.geometry_error(self.full, info, {})["max"], 0)
-        plain = self.rt.preview_layered(self.plain.model.encode(), self.plain.parameters(), self.textures)[1]
+        plain = self.rt.preview_layered(self.plain.model.encode(), self.plain.parameters(), self.plain_textures)[1]
         self.assertEqual(pixels, plain)
         slot = {name: self.textures[i] for i, (name, _, _) in enumerate(self.full.textures)}
         stack = []
@@ -321,7 +342,9 @@ class ParallaxTest(unittest.TestCase):
         self.assertEqual((self.full.model.encode()[:9], self.plain.model.encode()[:9]), (b"morph2d 3", b"morph2d 2"))
         self.assertEqual((self.full.summary["version"], self.plain.summary["version"]), (3, 2))
         self.assertEqual(self.full.summary["axes"],
-                         ["yaw", "pitch", "tilt", "lips", "show_a", "show_o", "say_a", "say_o"])
+                         ["yaw", "pitch", "tilt", "lips", "show_a", "show_o", "mouth_l", "mouth_t", "mouth_r", "mouth_b",
+                          "breath", "sway_x", "sway_y", "wind_sin", "wind_cos", "blink_l", "lid", "slant", "gaze_x",
+                          "gaze_y", "smile", "blush"])
         self.assertEqual(self.plain.summary["axes"], ["yaw", "pitch", "tilt", "mouth", "say_a", "say_o"])
         for pose in ({"yaw": lim["yaw"], "pitch": lim["pitch"], "tilt": -lim["tilt"]},
                      {"yaw": -lim["yaw"], "pitch": -lim["pitch"], "tilt": lim["tilt"]},
@@ -338,7 +361,8 @@ class ParallaxTest(unittest.TestCase):
         # A layer that follows the whole tilt needs no stage between its turn and the rotation.
         stages = {group["group"]: group["stages"] for group in self.full.summary["groups"]}
         self.assertEqual(stages["head1"], ["head1_turn", "tilt"])
-        self.assertEqual(stages["back2"], ["back2_turn", "back2_sideways", "back2_untilt", "tilt"])
+        self.assertEqual(stages["back2"],
+                         ["back2_sway", "back2_wind", "back2_turn", "back2_sideways", "back2_untilt", "tilt"])
         turn = next(d for d in self.full.model.deformers if d.id == "back2_turn")
         self.assertEqual((turn.axis, turn.second, len(turn.samples)), ("yaw", "pitch", 25))
 
@@ -398,7 +422,7 @@ class ParallaxTest(unittest.TestCase):
                          ("mA", "blank", "blank", "blank"))
         self.assertLess(plain_error["max"], 1.0, plain_error["layers"])
         plain_pixels = self.rt.preview_layered(self.plain.model.encode(), self.plain.parameters(viseme="a"),
-                                               self.textures)[1]
+                                               self.plain_textures)[1]
         self.assertLess(images.difference(*CANVAS, plain_pixels, open_pixels)[0]["mean"], 0.2)
         # Only the version 3 model can hold two mouth pictures part way.
         half = dict(self.full.parameters(viseme="a"), lips=0.5, show_a=0.5)
@@ -412,12 +436,12 @@ class ParallaxTest(unittest.TestCase):
         lim, box = self.rig.limits, self.rig.layer("face")["box"]
         groups = {name: group for group in self.full.summary["groups"] for name in group["layers"]}
         self.assertEqual([s.split("_", 1)[1] for s in groups["face"]["stages"][:-1]],
-                         ["jawside_a", "jaw_a", "jawside_o", "jaw_o", "turn"])
+                         ["jawside", "jaw", "turn"])
         # The eyes end above the jaw, so their chain has none of its stages.
         self.assertEqual([s.split("_", 1)[1] for s in groups["whiteL"]["stages"][:-1]], ["turn"])
         by_id = {node.id: node for node in self.full.model.deformers}
         side, drop = (by_id[s] for s in groups["face"]["stages"][:2])
-        self.assertEqual(((drop.axis, drop.second), (side.axis, side.second)), (("say_a", "pitch"), ("say_a", "yaw")))
+        self.assertEqual(((drop.axis, drop.second), (side.axis, side.second)), (("mouth_b", "pitch"), ("mouth_b", "yaw")))
         self.assertGreater(drop.grid[3], box[1])  # no rows are spent above the jaw
         for pose in ({"yaw": lim["yaw"]}, {"yaw": -lim["yaw"]}, {"pitch": lim["pitch"]}, {"pitch": -lim["pitch"]},
                      {"yaw": -lim["yaw"], "pitch": lim["pitch"], "tilt": -lim["tilt"]}):
@@ -427,7 +451,7 @@ class ParallaxTest(unittest.TestCase):
     def test_limits_drop_optional_stages_then_fail(self):
         limit, count = parallax.MAX_DEFORMERS, self.full.summary["deformers"]
         used = sum(item["used"] for item in self.full.summary["splits"])
-        self.assertEqual(used, 4)
+        self.assertEqual(used, 3)
         self.assertEqual(self.full.summary["limits"], {"deformers": 256, "parts": parallax.MAX_PARTS,
                                                        "axes": parallax.MAX_AXES, "bytes": 32 * 1024 * 1024})
         self.assertEqual((self.plain.summary["limits"]["deformers"], self.plain.summary["limits"]["bytes"]),

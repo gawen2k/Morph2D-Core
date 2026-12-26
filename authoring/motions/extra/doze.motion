@@ -1,0 +1,53 @@
+morph2d_motion 1
+id doze
+title ko 졸기
+title en Doze
+group expression
+play loop
+length 6.4
+fade 0.9 0.35
+# the head sinks, starts up, and sinks again
+track pitch
+key 0 -5
+key 3.6 -10
+key 3.85 2
+key 4.5 0
+key 6.4 -5
+track tilt
+key 0 4
+key 3.6 13
+key 3.85 1
+key 4.5 2
+key 6.4 4
+track blink_l fixed
+key 0 1
+key 3.6 1
+key 3.8 0
+key 4.7 0
+key 5.1 1
+key 6.4 1
+track blink_r fixed
+key 0 1
+key 3.6 1
+key 3.8 0
+key 4.7 0
+key 5.1 1
+key 6.4 1
+track brow_in
+key 0 0.1
+key 3.6 0.1
+key 3.85 0.9
+key 4.6 0.5
+key 6.4 0.1
+track brow_out
+key 0 0.1
+key 3.6 -0.1
+key 3.85 1
+key 4.6 0.4
+key 6.4 0.1
+track smile
+key 0 -0.1
+mouth
+cue 0 M
+cue 1.6 EU 0.35
+cue 3.7 M

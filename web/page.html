@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#2b211c;--soft:#6b574b;--line:#ddd2c8;--panel:#fff;--paper:#f4efe9;--on:#5a3a2d;--focus:#2d6cb5}
+html,body{height:100%}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);color:var(--ink);font:11px/1.25 system-ui,"Noto Sans KR","Noto Sans CJK KR",sans-serif;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+#stage{position:relative;flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:4px;container-type:size}
+#view{display:block;border-radius:7px;box-shadow:0 0 0 1px var(--line);touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+#caption{position:absolute;left:8px;right:8px;bottom:12px;width:fit-content;max-width:min(94%,560px);margin:0 auto;padding:4px 10px;border-radius:10px;background:#2b211ce0;color:#fff;font-size:clamp(11px,3.2cqmin,16px);line-height:1.4;text-align:center;word-break:keep-all;overflow-wrap:anywhere;pointer-events:none}
+#caption i{font-style:normal;opacity:.5}
+#top{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:3px;justify-content:space-between;pointer-events:none}
+#top>div{display:flex;gap:3px;min-width:0;pointer-events:auto}
+#cast{overflow-x:auto;scrollbar-width:none}
+#top button{flex:none;height:26px;min-width:28px;max-width:120px;padding:0 7px}
+#top button span{overflow:hidden;text-overflow:ellipsis}
+#empty{max-width:300px;text-align:center;color:var(--soft);font-size:12px;line-height:1.5}
+#empty button{height:36px;margin:8px auto 0;padding:0 16px;color:var(--ink)}
+#drop{position:absolute;inset:4px;display:grid;place-items:center;border:2px dashed var(--on);border-radius:9px;background:#fff9;font-size:14px;font-weight:600;pointer-events:none}
+#note{position:fixed;left:50%;top:42px;transform:translateX(-50%);z-index:2;width:max-content;max-width:92vw;padding:7px 12px;border-radius:9px;background:var(--ink);color:#fff;white-space:pre-line}
+#bar{flex:none;background:var(--panel);border-top:1px solid var(--line);padding:4px 6px max(4px,env(safe-area-inset-bottom))}
+#bar>div,#bar>form{display:flex;gap:3px;max-width:560px;margin:0 auto}
+#bar>*+*{margin-top:3px!important}
+h2{display:none;margin:0;font-size:11px;font-weight:600;color:var(--soft)}
+button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#tools button{flex:1 1 0;height:32px}
+#bar .acts{flex-wrap:wrap}
+.acts button{flex:1 1 42px;max-width:90px;height:37px;padding:0 2px;flex-direction:column;gap:0}
+.acts svg{width:19px;height:19px;stroke-width:1.6}
+.acts span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:9px;line-height:11px;font-weight:500}
+#say input[type=text]{flex:1;min-width:0;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:16px;color:inherit;background:#fff}
+#say button{flex:none;width:36px;height:32px}
+#sliders:not([hidden]){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px!important}
+#sliders span{display:none;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sliders label{display:grid;grid-template-columns:17px minmax(0,1fr) 30px;gap:5px;align-items:center;height:25px;color:var(--soft)}
+input[type=range]{width:100%;height:25px;margin:0;accent-color:#8a5a45}
+output{text-align:right;font-size:10px;font-variant-numeric:tabular-nums}
+@media(max-height:430px) and (orientation:landscape){
+ body{flex-direction:row}
+ #bar{width:238px;border-top:0;border-left:1px solid var(--line);overflow:auto}
+ #tools{flex-wrap:wrap}#tools button{flex:1 1 30px}
+ #sliders:not([hidden]){grid-template-columns:1fr}
+}
+@media(min-width:860px) and (min-height:431px){
+ body{flex-direction:row;font-size:12px}
+ #bar{width:300px;border-top:0;border-left:1px solid var(--line);padding:12px;overflow:auto}
+ #bar>*+*{margin-top:8px!important}
+ h2{display:block}#bar:has(#sliders[hidden]) [data-t=adjust]{display:none}#bar>h2{margin-top:14px!important}#bar>h2+*{margin-top:5px!important}
+ .acts button{flex:0 0 calc(25% - 3px);max-width:none;height:46px}.acts span{font-size:10px;line-height:13px}
+ #sliders:not([hidden]){grid-template-columns:1fr}#sliders label{grid-template-columns:17px 74px minmax(0,1fr) 34px}#sliders span{display:block}#say input[type=text]{font-size:13px}
+}
+</style>
+<div id="stage"><canvas id="view" role="img" hidden></canvas><div id="empty"><p></p><button type="button"></button></div><p id="caption" hidden><span></span><i></i></p><div id="top"><div id="cast"></div><div id="page"></div></div><div id="drop" hidden></div></div>
+<div id="note" role="status" hidden></div>
+<div id="bar" hidden><div id="tools"></div><h2 data-t="expression"></h2><div class="acts" id="expression"></div><h2 data-t="gesture"></h2><div class="acts" id="gesture"></div><h2 data-t="speech"></h2><form id="say"><input type="text" id="line" maxlength="1000" autocomplete="off"><button type="button" id="record"></button><button id="speak"></button></form><h2 data-t="adjust"></h2><div id="sliders"></div></div>
+<input type="file" id="files" multiple hidden>
+<script>__ENGINE__</script>
+<script>const BUNDLE=__BUNDLE__;</script>
+<script type="module">
+__PAGE__
+</script>
+__SCRIPTS__
+</html>

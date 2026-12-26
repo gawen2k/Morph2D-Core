@@ -1,0 +1,48 @@
+morph2d_motion 1
+id fake_smile
+title ko 가식 웃음
+title en Fake smile
+group expression
+play loop
+# the mouth smiles and the brows go up, but the eyes stay out of it
+length 6.2
+fade 0.3 0.4
+track brow_in
+key 0 0.45
+track brow_out
+key 0 0.55
+track brow_mid
+key 0 0.35
+track smile
+key 0 0.7
+key 1.4 0.85
+key 2.4 0.85
+key 3.4 0.7
+key 6.2 0.7
+track wide
+key 0 0.02
+track blush
+key 0 0.5
+track lid
+key 0 -0.1
+key 1.4 -0.17
+key 2.4 -0.17
+key 3.2 -0.1
+key 6.2 -0.1
+track tilt
+key 0 3
+key 1.4 5
+key 2.6 5
+key 4 3
+key 6.2 3
+# the head bobs with a small laugh
+track pitch
+key 0 1.5
+key 1.2 1.5
+key 1.45 3.5
+key 1.7 1.5
+key 1.95 3
+key 2.25 1.5
+key 6.2 1.5
+mouth
+cue 0 E 0.6
