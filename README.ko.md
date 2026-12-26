@@ -7,6 +7,7 @@
 - **A**와 **D**만 이미지 생성 단계부터 [리깅용 원화 그리기 스킬](docs/llm-skills/artwork-draw.md)을 사용해 레이어별로 그렸다.
 - **B**와 **C**는 완성된 원화를 [원화 분리 스킬](docs/llm-skills/artwork-split.md)로 분해해 만들었다.
 - **목소리:** 한국어 대사는 [풀잎TTS](https://github.com/heavyrain39/PulipTTS), 영어 대사는 [mesm-tts](https://huggingface.co/mesmertech/mesm-tts)가 방문자의 기기 안에서 읽는다. 둘 다 오픈소스 음성 합성 모델이다(Apache-2.0). 입 모양, 자막, 표정은 두 모델이 알려 주는 소리 길이를 따르고, 표정마다 대사와 말투가 다르다. 목소리를 켤 때만 내려받으며 한국어는 약 10MB, 영어는 인물마다 약 5MB이다.
+- **[다른 인물 다섯](https://gawen2k.github.io/Morph2D-Core/samples/?lang=ko):** **E**부터 **I**까지는 모두 리깅용 원화 그리기 스킬로 그렸다. **I**를 조립할 때는 아직 이 저장소에 없는 조립 도구 수정을 함께 썼다.
 
 이 페이지는 자체 WebGL2 미리보기 플레이어를 쓴다. [이전 데모](https://gawen2k.github.io/Morph2D-Core/expressions/)는 A(당시 이름 E3)의 표정을 WebAssembly로 재생해 비교한다. 두 음성 모델은 데모 페이지에만 들어 있다. Morph2D에는 음성 엔진이 없으며 어떤 음성이든 그에 맞춘 입 동작을 받아 재생한다.
 
@@ -39,9 +40,20 @@ Morph2D는 Python 제작 도구를 갖춘 범용 2D 메시 애니메이션 엔�
 python3 -m authoring.assemble build/author/libmorph2d_authoring.so pieces build/layers
 ```
 
-리깅용 원화 그리기와 조립 도구는 화풍이 비슷한 초상 두 명으로 끝까지 시험했다.
+조각에서 움직이는 인물까지는 명령 하나로 만든다. [`authoring.character`](docs/specs/character.md)는 조립, 여백 맞추기, 변환, 끝 자세 검사, 표준 동작을 차례로 실행하고 인물 파일 `.m2c`를 만든다. [`authoring.page`](docs/specs/page.md)는 그 파일을 넣은 HTML 한 파일을 만들며, 여기서 표정·동작·말하기를 확인한다. 화면을 만들 때만 Emscripten이 필요하다.
 
-[시차 초상 변환기](docs/specs/parallax.md)는 완성한 레이어를 고개 좌우·상하·기울임과 입 모양이 있는 v3 모델로 바꾼다. 머리카락 물리, 눈 깜박임, 시선, 표정은 넣지 않는다. `fit`은 고개를 끝까지 움직여도 머리가 화면 안에 남도록 인물을 줄이고, `convert --check`는 끝 자세 15개에서 드러난 그림을 찾는다. 데모 페이지의 인물도 읽을 수 있다. 아래 빌드의 제작 라이브러리와 libwebp가 필요하다.
+```sh
+python3 -m authoring.artcheck build/author/libmorph2d_authoring.so pieces
+python3 -m authoring.character build build/author/libmorph2d_authoring.so pieces build/hero --name hero
+python3 -m authoring.page build/player.html build/hero/hero.m2c --engine build/engine.js
+```
+
+- [`authoring.artcheck`](docs/llm-skills/artwork-draw.md)는 구상 그림과 조각에서 자세, 입꼬리, 눈썹, 귀의 수, 여백을 잰다.
+- [동작 파일](docs/specs/performer.md)은 짧은 글 파일이다. 숨쉬기, 깜박임, 표정 여덟 가지, 고갯짓, 말하는 몸짓이 들어 있고, 파일을 더하면 동작이 는다. C++ 런타임의 `Performer`가 Python 없이 재생하며, 한국어와 영어 글에서 입 모양을 만든다.
+
+리깅용 원화 그리기와 이 도구들은 화풍과 비례가 다른 초상 여섯 명으로 끝까지 시험했다. 모두 한쪽 귀가 보이는 반측면 여성 초상이다.
+
+[시차 초상 변환기](docs/specs/parallax.md)는 완성한 레이어를 고개 좌우·상하·기울임, 입 모양, 눈 깜박임, 시선, 눈썹과 입꼬리, 숨쉬기, 머리카락 흔들림을 축으로 움직이는 v3 모델로 바꾼다. 시간에 따른 움직임은 연기 재생기가 맡는다. `fit`은 고개를 끝까지 움직여도 머리가 화면 안에 남도록 인물을 줄이고, `convert --check`는 끝 자세 15개에서 드러난 그림을 찾는다. 데모 페이지의 인물도 읽을 수 있다. 아래 빌드의 제작 라이브러리와 libwebp가 필요하다.
 
 ```sh
 curl -L https://gawen2k.github.io/Morph2D-Core/ -o build/demo.html

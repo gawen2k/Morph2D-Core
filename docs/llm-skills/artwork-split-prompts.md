@@ -6,11 +6,12 @@
 
 ## 중립 자세
 
-얼굴 방향은 원화가 이미 향한 쪽을 유지한다. 특징은 눈, 눈썹, 점과 주근깨, 코, 입, 턱선, 머리 모양을 구체적으로 적는다.
+얼굴 방향은 원화가 이미 향한 쪽을 유지한다. 특징은 눈, 눈썹, 점과 주근깨, 코, 입, 턱선, 머리 모양을 구체적으로 적는다. 표정 문장("Expression:")은 2026-12-26에 더했으며 미시험이다.
 
 ```text
 Redraw the person in the attached illustration ([age group, e.g. an adult in her twenties]) in a neutral reference pose for an animation rig. [Current deviation, e.g. She currently throws her head back.] Correct that.
 Pose: a very mild three-quarter view turned slightly toward the [left/right] side of the picture (about 15 to 20 degrees), the same side the person already faces. The head is upright and level: the line through both eyes is exactly horizontal, no sideways lean, chin neither raised nor lowered, camera at eye height so that neither the underside of the chin and nostrils nor the top of the head is emphasised. Neck vertical and relaxed, shoulders level. Eyes look straight at the viewer, relaxed and open with most of the round iris visible. Mouth closed.
+Expression: neutral and relaxed, the resting face of someone who is listening. The closed mouth is one nearly straight line with its corners level with its middle: no smile, no raised corners, no pout. Cheeks at rest, eyelids not narrowed by a smile, eyebrows relaxed. Not sad, not stern. The temperament shows in the shape of the eyes and eyebrows, not in the mouth. If the attached picture smiles, do not copy the smile.
 The person must remain clearly recognisable: [identifying features]. Keep the facial proportions, colours and temperament.
 Keep the same art: [line, colour, clothing, lower edge and background of the original]. Same framing: head, neck and shoulders, whole hair inside the picture with a small margin, similar head size.
 For the rig, loose strands do not cross the eyes, the full jaw line and most of the neck stay visible. No text, no border.

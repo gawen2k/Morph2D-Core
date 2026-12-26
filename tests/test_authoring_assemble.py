@@ -91,13 +91,13 @@ def body(paint, skin=SKIN):
     return paint.draw(ellipse(350, 404, 10, 3), (190, 140, 124))
 
 
-def open_eyes(paint):
+def open_eyes(paint, tall=False):
     for x, y in EYES:
-        paint.draw(ellipse(x, y - 5, 47, 23, bottom=y), INK)
-        lid = ellipse(x, y, 42, 19)
+        paint.draw(ellipse(x, y - 5, 47, 40 if tall else 23, bottom=y), INK)
+        lid = ellipse(x, y, 42, 34 if tall else 19)
         paint.draw(lid, WHITE)
         for radius, colour in ((22, (34, 44, 74)), (19, IRIS), (7, PUPIL)):
-            disc = ellipse(x, y - 5, radius, radius)
+            disc = ellipse(x, y - 2, radius, 1.4 * radius) if tall else ellipse(x, y - 5, radius, radius)
             paint.draw(lambda y, a=lid, b=disc: a(y) and b(y) and (max(a(y)[0], b(y)[0]), min(a(y)[1], b(y)[1])), colour)
     return paint
 
@@ -116,11 +116,11 @@ def lips(paint, wide=46, gap=0, colour=LIP):
     return paint.draw(ellipse(x, y + gap / 3, wide - 9, gap), MOUTH) if gap else paint
 
 
-def colour_map():
+def colour_map(tall=False):
     paint = Canvas(KEY["paper"], 0)
     paint.draw(NECK, KEY["neck"]).draw(DRESS, KEY["dress"]).draw(EAR, KEY["ear"]).draw(FACE, KEY["face"])
     for x, y in EYES:
-        lid, disc = ellipse(x, y, 42, 19), ellipse(x, y - 5, 22, 22)
+        lid, disc = ellipse(x, y, 42, 34 if tall else 19), ellipse(x, y - 2, 22, 31) if tall else ellipse(x, y - 5, 22, 22)
         paint.draw(ellipse(x, y - 66, 44, 7), KEY["brow"]).draw(lid, KEY["white"])
         paint.draw(lambda y, a=lid, b=disc: a(y) and b(y) and (max(a(y)[0], b(y)[0]), min(a(y)[1], b(y)[1])), KEY["iris"])
     x, y = LIPS
@@ -135,38 +135,43 @@ LOCKS = {"lockL": outline([(150, 196, 226), (330, 150, 186), (560, 176, 206), (6
          "lockR": outline([(150, 436, 466), (330, 478, 514), (560, 452, 482), (640, 466, 470)])}
 
 
-def hair(paint, name, colour, ground=GREEN):
+def hair(paint, name, colour, shine=None):
+    def strands(paint, shape):
+        paint.draw(shape, INK, 2).draw(shape, colour, grain=22)
+        return paint.draw(lambda y: shape(y) if 130 <= y < 190 else None, shine, grain=3) if shine else paint
     if name == "back":
-        return paint.draw(BACK, INK, 2).draw(BACK, colour, grain=22)
+        return strands(paint, BACK)
     if name == "crown":
-        whole = Canvas((0, 0, 0), base=paint).draw(CROWN, INK, 2).draw(CROWN, colour, grain=22)
+        whole = strands(Canvas((0, 0, 0), base=paint), CROWN)
         for y in range(H):  # leave the forehead free
             gap = FRINGE(y)
             if gap:
                 a, b = (4 * (y * W + int(v)) for v in gap)
                 whole.pixels[a:b] = paint.pixels[a:b]
         return whole
-    return paint.draw(LOCKS[name], INK, 2).draw(LOCKS[name], colour, grain=22)
+    return strands(paint, LOCKS[name])
 
 
-def draw_pieces(skin=SKIN, colour=HAIR, wanted=WANTED, lip=LIP):
+def draw_pieces(skin=SKIN, colour=HAIR, wanted=WANTED, lip=LIP, tall=False, shine=None, wide=40, shade=None):
     bare = body(Canvas(PAPER), skin)
 
     def open_face(*mouth):
-        return lips(open_eyes(Canvas(PAPER, base=bare)), *mouth, colour=lip)
+        return lips(open_eyes(Canvas(PAPER, base=bare), tall), *mouth, colour=lip)
 
     def shut_face(up, *mouth):
         return lips(shut_eyes(Canvas(PAPER, base=bare), up), *mouth, colour=lip)
-    faces = {"body": open_face(), "alt": shut_face(False, 40, 24), "joy": shut_face(True), "m_e": open_face(48, 14),
+    faces = {"body": open_face(), "alt": shut_face(False, wide, 24), "joy": shut_face(True), "m_e": open_face(48, 14),
              "m_i": open_face(52, 8), "m_o": open_face(28, 18)}
-    concept = hair(Canvas(PAPER), "back", wanted)
+    concept = hair(Canvas(PAPER), "back", wanted, shine)
     figure, paper = faces["body"].pixels, Canvas(PAPER).pixels
     for i in range(0, len(figure), 4):
         if figure[i:i + 3] != paper[i:i + 3]:
             concept.pixels[i:i + 4] = figure[i:i + 4]
+    if shade:
+        concept.draw(lambda y: FACE(y) if y < 270 else None, shade)
     for name in ("lockR", "lockL", "crown"):
-        concept = hair(concept, name, wanted)
-    faces.update({name: hair(Canvas(GREEN, 0), name, colour) for name in assemble.HAIR}, concept=concept, segb=colour_map())
+        concept = hair(concept, name, wanted, shine)
+    faces.update({name: hair(Canvas(GREEN, 0), name, colour, shine) for name in assemble.HAIR}, concept=concept, segb=colour_map(tall))
     return {name: paint.picture() for name, paint in faces.items()}
 
 
@@ -250,6 +255,19 @@ class AssembleTest(unittest.TestCase):
         self.near(mean(lock, [(x, y) for y in range(420, 540, 3) for x in range(172, 186, 3)]), WANTED, 6)
         self.near(self.made.report["values"]["hair_green"], [(WANTED[1] - WANTED[2]) / (WANTED[0] - WANTED[2])], .05)
 
+    def test_hair_dyed_towards_the_tips_keeps_its_two_colours(self):
+        w, h, rgba = self.pieces["concept"]
+        dyed, tips = bytearray(rgba), (WANTED[0] + 26, WANTED[1] - 6, WANTED[2] - 20)
+        for i in range(4 * w * 400, len(dyed), 4):
+            if all(abs(dyed[i + c] - WANTED[c]) <= 24 for c in range(3)):
+                for c in range(3):
+                    dyed[i + c] = min(255, max(0, dyed[i + c] + tips[c] - WANTED[c]))
+        lock = layer(assemble.assemble(self.rt, dict(self.pieces, concept=(w, h, bytes(dyed)))), "lockL")
+        roots, ends = (mean(lock, [(x, y) for y in range(*rows, 3) for x in range(a, a + 12, 3)])
+                       for rows, a in (((230, 300), 160), ((500, 570), 180)))
+        self.assertGreater((ends[0] - ends[2]) - (roots[0] - roots[2]), 24)  # 46 more is drawn
+        self.near(ends, tips, 12)
+
     def test_a_mirrored_picture_gives_mirrored_layers(self):
         flipped = {assemble.twin(name): (w, h, assemble.mirrored(w, rgba)) for name, (w, h, rgba) in self.pieces.items()}
         hand = {"cut": {"ear": [[130, 340, 150, 352]]}, "solid": {"lockL": [[150, 400, 200, 420]]},
@@ -332,7 +350,179 @@ class AssembleTest(unittest.TestCase):
                 self.assertGreater(at(mouth, x, y)[3], 110, (name, x, y))
         # The neck behind the jaw is skin, not a mixture with the paper beside it, and its shadow is that of the concept.
         self.near(at(layer(made, "neck"), 258, 505), (*skin, 255), 12)
-        self.near([100 * v for v in made.report["values"]["jaw_shade"]], (8.5, 13.7, 18.9), 1)
+        self.near([100 * v for v in made.report["values"]["jaw_shade"]], (13, 21, 29), 1)
+
+    def test_the_shadow_under_the_jaw_ends_where_the_concept_ends_it(self):
+        share = (.88, .74, .72)
+
+        def with_shadow(*shapes):
+            pieces = draw_pieces()
+            paint = Canvas(PAPER)
+            paint.pixels[:] = pieces["concept"][2]
+            for shape, shade in shapes:
+                paint.draw(lambda y, s=shape: s(y) if y > 470 and not FACE(y) else
+                           s(y) and FACE(y) and (max(s(y)[0], FACE(y)[1] + 4), s(y)[1]) if y > 470 else None,
+                           tuple(round(v * r) for v, r in zip(SKIN, shade)))
+            return dict(pieces, concept=paint.picture())
+        # Level, 25 px below the chin: far less than the shadow the tool would paint by itself.
+        made = assemble.assemble(self.rt, with_shadow((lambda y: (254, 396) if y < 565 else None, share)))
+        self.near([100 * v for v in made.report["values"]["jaw_shade"]], [100 * (1 - v) for v in share], 2)
+        chin, plain = layer(made, "chin"), layer(self.made, "chin")
+
+        def end(pixels, x):
+            return max(y for y in range(400, 800) if at(pixels, x, y)[3] > 40)
+        self.assertEqual([abs(end(chin, x) - 565) < 8 for x in (300, 330, 360, 385)], [True] * 4)
+        self.assertGreater(end(plain, 385), 585)
+
+        # Beside the hair the neck is a little darker all the way down. That is no part of the shadow.
+        made = assemble.assemble(self.rt, with_shadow(
+            (lambda y: (254, 396) if y < 565 else None, share), (lambda y: (254, 300) if 565 <= y < 640 else None, (.87,) * 3),
+            (lambda y: (254, 300) if y >= 640 else None, (.9,) * 3)))
+        self.assertLess(max(abs(end(layer(made, "chin"), x) - 565) for x in (270, 300, 330, 360)), 14)
+
+    def test_a_mouth_open_right_from_its_corners_keeps_them(self):
+        paint = Canvas(PAPER)
+        paint.pixels[:] = self.pieces["body"][2]
+        x, y = LIPS
+        paint.draw(ellipse(x, y, 76, 44), tuple(v - 14 for v in SKIN))  # the seam image generators leave
+        paint.draw(ellipse(x, y, 50, 34), LIP)
+        paint.draw(lambda v: (x - 46 + abs(v - y), x + 46 - abs(v - y)) if abs(v - y) < 23 else None, MOUTH)
+        mouth = layer(assemble.assemble(self.rt, dict(self.pieces, alt=paint.picture())), "mA")
+        for side in (-1, 1):
+            rows = [v for v in range(y - 30, y + 30) if (p := at(mouth, x + side * 40, v))[3] > 250 and assemble_light(p) < 90]
+            self.assertGreater(len(rows), 8)
+
+    def test_teeth_of_an_open_mouth_are_a_picture_of_their_own(self):
+        pieces, (x, y) = draw_pieces(), LIPS
+        paint = Canvas(PAPER)
+        paint.pixels[:] = pieces["alt"][2]
+        inside = ellipse(x, y + 8, 31, 24)
+        for left, right in ((-22, -8), (-6, 6), (8, 22)):  # three teeth with dark gaps
+            paint.draw(lambda row, a=left, b=right: inside(row) and row < y - 3 + 4 and
+                       (max(inside(row)[0], x + a), min(inside(row)[1], x + b)), (240, 236, 228))
+        made = assemble.assemble(self.rt, dict(pieces, alt=paint.picture()))
+        names = [name for name, _, _ in made.layers]
+        self.assertEqual(names[names.index("mA") + 1], "tA")
+        self.assertNotIn("tE", names)
+        teeth = layer(made, "tA")
+        self.near(at(teeth, x, y - 5), (240, 236, 228, 255), 8)
+        self.assertEqual(at(teeth, x + 7, y - 5)[3], 255)                 # the gap goes with the row
+        self.assertEqual((at(teeth, x, y + 14)[3], at(teeth, x, y - 24)[3]), (0, 0))  # neither the mouth nor the lip
+
+    def test_an_iris_narrower_than_high_is_no_circle(self):
+        pieces = draw_pieces()
+        x, y = EYES[1]
+        lid = ellipse(x, y, 42, 27)  # open far enough to show how high the iris is
+        for name in ("body", "concept", "m_e", "m_i", "m_o"):
+            paint = Canvas(PAPER)
+            paint.pixels[:] = pieces[name][2]
+            paint.draw(lid, WHITE)
+            for radius, colour in ((19, (34, 44, 74)), (16, IRIS), (6, PUPIL)):
+                disc = ellipse(x, y - 7, radius, 1.16 * radius)
+                paint.draw(lambda row, b=disc: lid(row) and b(row) and (max(lid(row)[0], b(row)[0]), min(lid(row)[1], b(row)[1])), colour)
+            pieces[name] = paint.picture()
+        paint = Canvas(KEY["paper"], 0)
+        paint.pixels[:] = pieces["segb"][2]
+        # The map shows a round iris: only the drawn edge tells.
+        pieces["segb"] = paint.draw(lid, KEY["white"]).draw(ellipse(x, y - 4, 20, 20), KEY["iris"]).picture()
+        near, far = assemble.assemble(self.rt, pieces).stats["eyes"]
+        self.assertNotIn("tall", near)
+        self.assertTrue(18 <= far["r"] <= 20.5 and far.get("tall", 1) > 1.04, far)
+
+    def test_high_irises_blond_shine_a_wide_mouth_and_a_pink_shadow(self):
+        shine, rosy = (255, 246, 190), (232, 180, 166)
+        made = assemble.assemble(self.rt, draw_pieces(colour=(214, 168, 108), wanted=(206, 160, 102), tall=True, shine=shine,
+                                                      wide=78, shade=rosy))
+        for eye, (x, y), side in zip(made.stats["eyes"], EYES, "LR"):
+            self.near((eye["cx"], eye["cy"], eye["r"]), (x, y - 2, 22), 2)
+            self.assertAlmostEqual(eye["tall"], 1.4, delta=.11)
+            iris = layer(made, "iris" + side)
+            self.near(at(iris, x, y + 20)[:3], IRIS, 25)  # a circle would end above
+            self.near(at(iris, x, y - 24)[:3], IRIS, 60)
+            self.assertEqual(at(iris, x + 26, y - 2)[3], 0)
+        self.assertNotIn("tall", self.made.stats["eyes"][0])
+        # The shine is far yellower than the rest of the hair and must not be taken for green.
+        for name, places in (("crown", [(x, 160) for x in range(200, 460, 4)]), ("back", [(x, 160) for x in range(200, 460, 4)])):
+            pixels = layer(made, name)
+            self.assertTrue(all(at(pixels, *place)[3] == 255 for place in places))
+            red, green, blue = mean(pixels, places)
+            self.assertGreater(red, 245)
+            self.assertGreater((green - blue) / (red - blue), .62)
+        x0, _, x1, _ = made.stats["mouths"]["A"]
+        self.near((x0, x1), (LIPS[0] - 82, LIPS[0] + 82), 6)
+        self.near(at(layer(made, "mA"), LIPS[0] - 62, LIPS[1] + 8)[:3], MOUTH, 12)
+        self.assertEqual(self.made.report["values"]["forehead_shade"], [.02, .06, .07])  # none in that concept
+        self.near([100 * v for v in made.report["values"]["forehead_shade"]],
+                  [100 * (1 - a / b) for a, b in zip(rosy, SKIN)], 1.5)
+
+    def changed(self, name, *shapes, ground=PAPER):
+        """A piece with more drawn on it."""
+        paint = Canvas(ground)
+        paint.pixels[:] = self.pieces[name][2]
+        for shape, colour in shapes:
+            paint.draw(shape, colour)
+        return paint.picture()
+
+    def test_an_iris_that_looks_aside_does_not_shine_through_the_lid(self):
+        # A soft line on top of the lashes, neither as dark as they are nor as light as the skin.
+        def under(lid, down, shape=None):
+            return lambda v: lid(v) and lid(v - down) and (not shape and lid(v - down) or shape and shape(v) and (
+                max(lid(v - down)[0], shape(v)[0]), min(lid(v - down)[1], shape(v)[1]))) or None
+        shapes = []
+        for x, y in EYES:
+            lid = ellipse(x, y, 42, 19)
+            shapes += [(lid, (128, 104, 92)), (under(lid, 3), INK), (under(lid, 7), WHITE)]
+            shapes += [(under(lid, 7, ellipse(x, y - 5, r, r)), c) for r, c in ((22, (34, 44, 74)), (19, IRIS), (7, PUPIL))]
+        made = assemble.assemble(self.rt, dict(self.pieces, body=self.changed("body", *shapes)))
+        for side, (x, y) in zip("LR", EYES):
+            lash = layer(made, "lash" + side)
+            rows = {u: math.ceil(y - 19 * math.sqrt(1 - (u / 42) ** 2)) for u in (*range(-32, -13), *range(14, 33))}
+            self.assertEqual({at(lash, x + u, v)[3] for u, top in rows.items() for v in range(top, top + 5)}, {255}, side)
+            self.near(at(layer(made, "sock" + side), x, y - 16), (*SKIN, 255))  # the lid leaves no line when it moves
+
+    def test_the_far_iris_is_as_large_as_the_near_one(self):
+        # The white beside the nose lies in a shade nearly as dark as the iris.
+        x, y = EYES[1]
+        lid, iris = ellipse(x, y, 42, 19), ellipse(x, y - 5, 22, 22)
+        shapes = [(lambda v: lid(v) and (lid(v)[0], (iris(v) or (x, x))[0]), (112, 104, 108))]
+        near, far = assemble.assemble(self.rt, dict(self.pieces, body=self.changed("body", *shapes))).stats["eyes"]
+        self.assertGreater(far["r"], .94 * near["r"])
+
+    def test_pale_lips_without_a_line_keep_their_ends(self):
+        x, y = LIPS
+        shapes = [(ellipse(x, y - 1, 46, 12, bottom=y), LIP), (ellipse(x, y - 1, 46, 17, top=y), LIP),
+                  (ellipse(x, y, 54, 4), SKIN), (ellipse(x, y, 45, 4), LIP), (ellipse(x, y, 18, 2), INK)]
+        made = assemble.assemble(self.rt, dict(self.pieces, body=self.changed("body", *shapes)))
+        upper = layer(made, "lipUpper")
+        for off in (-32, -26, 26, 32):
+            self.near(at(upper, x + off, y - 4), (*LIP, 255), 16)
+
+    def test_a_strand_that_begins_beside_the_ear_lies_behind_it(self):
+        shape = outline([(338, 150, 180), (560, 176, 206), (640, 190, 194)])
+        lock = Canvas(GREEN, 0).draw(shape, INK, 2).draw(shape, HAIR, grain=22).picture()
+        made = assemble.assemble(self.rt, dict(self.pieces, lockL=lock))
+        names = [name for name, _, _ in made.layers]
+        self.assertEqual(names.index("lockL") + 1, names.index("ear"))
+        self.assertGreater(names.index("lockR"), names.index("browR"))
+        with tempfile.TemporaryDirectory() as folder:
+            made.write(Path(folder))
+            source = json.loads((Path(folder) / "source.json").read_text())
+            strands = {item["id"]: item for item in parallax.describe(source, Path(folder))["layers"] if item["id"][:4] == "lock"}
+        self.assertGreater(strands["lockL"]["hang"][0], 370)  # held at the lobe of the ear
+        self.assertLess(strands["lockR"]["hang"][0], 300)
+        self.assertEqual([("lift" in strands[name]) for name in ("lockL", "lockR")], [False, True])
+
+    def test_a_cheek_without_an_outline_ends_softly(self):
+        shapes = [(lambda v: (FACE(v)[1] - 1, FACE(v)[1] + 5) if 350 < v < 450 else None, PAPER)]
+        made = assemble.assemble(self.rt, dict(self.pieces, body=self.changed("body", *shapes)))
+        face = layer(made, "face")
+        for v in (370, 400, 430):
+            edge = round(FACE(v)[1])
+            row = [at(face, x, v) for x in range(edge - 8, edge + 4)]
+            self.assertTrue([p for p in row if 30 < p[3] < 225], v)
+            for p in row:
+                if p[3] > 30:
+                    self.near(p[:3], SKIN, 14)
 
     def test_a_raised_brow_leaves_nothing_behind(self):
         pieces = dict(self.pieces)

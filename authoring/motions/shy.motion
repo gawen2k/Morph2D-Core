@@ -1,0 +1,53 @@
+morph2d_motion 1
+id shy
+title ko 수줍음
+title en Shy
+group expression
+play loop
+length 6.4
+fade 0.5 0.5
+track brow_in
+key 0 0.85
+track brow_out
+key 0 -0.2
+track brow_mid
+key 0 0.2
+track lid
+key 0 -0.24
+track smile
+key 0 0.75
+track wide
+key 0 -0.04
+track blush
+key 0 1
+track pitch
+key 0 -7.5
+key 3 -7.5
+key 3.6 -5
+key 4.5 -5
+key 5.2 -7.5
+key 6.4 -7.5
+track tilt
+key 0 7.5
+track yaw
+key 0 -9
+key 3 -9
+key 3.6 -5
+key 4.5 -5
+key 5.2 -9
+key 6.4 -9
+# looks away, up for a moment, and away again
+track gaze_x
+key 0 0.6
+key 3 0.6
+key 3.25 0
+key 4.4 0
+key 4.6 0.6
+key 6.4 0.6
+track gaze_y
+key 0 1.05
+key 3 1.05
+key 3.25 0
+key 4.4 0
+key 4.6 1.05
+key 6.4 1.05

@@ -1,0 +1,47 @@
+morph2d_motion 1
+id sad
+title ko 슬픔
+title en Sad
+group expression
+play loop
+length 7
+fade 0.6 0.7
+track brow_in
+key 0 1.45
+track brow_out
+key 0 -1.15
+track brow_mid
+key 0 -0.3
+track lid
+key 0 -0.3
+track smile
+key 0 -1.35
+track wide
+key 0 -0.06
+track pitch
+key 0 -7
+key 2.8 -10
+key 4.2 -10
+key 7 -7
+track tilt
+key 0 -6
+key 2.8 -9
+key 4.2 -9
+key 7 -6
+track gaze_y
+key 0 1.2
+# the eyes close for a while as the head sinks
+track blink_l fixed
+key 0 0
+key 2.5 0
+key 2.85 1
+key 4.1 1
+key 4.5 0
+key 7 0
+track blink_r fixed
+key 0 0
+key 2.5 0
+key 2.85 1
+key 4.1 1
+key 4.5 0
+key 7 0

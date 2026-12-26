@@ -34,15 +34,34 @@ constexpr int kKey[Areas][3] = {{255, 255, 0}, {255, 0, 255}, {255, 128, 0}, {11
 constexpr double kLightSkin = 233.4;  // brightness of the skin the brightness limits were found on
 constexpr const char* kHair[] = {"back", "crown", "lockL", "lockR"};
 constexpr const char* kSide[] = {"L", "R"};
-const std::vector<std::string> kOrder{
-    "paper", "back", "neck", "chin", "dress", "ear", "face", "nose", "sockR", "sockL", "mA", "mE", "mI", "mO",
+const std::vector<std::string> kOrder{ // a front strand that comes out from behind the ear goes below it
+    "paper", "back", "neck", "chin", "dress", "ear", "face", "nose", "sockR", "sockL", "mA", "tA", "mE", "tE", "mI", "mO",
     "lipLower", "lipUpper", "whiteL", "irisL", "lashL", "closedL", "joyL", "whiteR", "irisR", "lashR", "closedR",
     "joyR", "browL", "browR", "lockR", "lockL", "fly", "crown"};
 
 using Numbers = std::vector<double>;
 using Point = std::array<double, 2>;
 
-struct Eye { double x, y, r; };
+// The outline of an iris: a circle, or an ellipse `tall` times as high as wide whose radius is corrected in every
+// direction by the drawn edge.
+struct Eye {
+    static constexpr int kSpokes = 72;
+    double x, y, r, tall = 1;
+    std::vector<double> edge; // drawn radius over that of the ellipse, empty for a circle
+
+    static Point spoke(int t) { return {std::cos(t * std::acos(-1.) / 36), std::sin(t * std::acos(-1.) / 36)}; }
+    bool round() const { return edge.empty(); }
+    double wide() const { return round() ? r : r * *std::max_element(edge.begin(), edge.end()); }
+    double high() const { return wide() * tall; }
+    // Distance from the centre, r on the outline.
+    double reach(double px, double py) const {
+        const double dx = px - x, dy = (py - y) / tall, h = std::hypot(dx, dy);
+        if (round()) return h;
+        const double t = (std::atan2(dy, dx) / std::acos(-1.) + 2) * kSpokes / 2, f = t - std::floor(t);
+        const int k = int(t);
+        return h / (edge[k % kSpokes] * (1 - f) + edge[(k + 1) % kSpokes] * f);
+    }
+};
 
 // A smooth line through the points, 14 steps from one to the next.
 std::vector<Point> curve(const std::vector<Point>& p) {
@@ -135,8 +154,10 @@ private:
     std::vector<Eye> eyes;
     std::map<std::string, Field> tinge;            // share of key colour that stayed in a hair pixel
     double hair_green = 0;
+    std::array<double, 256> hair_greens{};         // the same by red: the highlights of blond hair are yellower
     bool grey = false;                             // hair without a colour of its own, black included
     Rgb strand_fill{}, strand_ink{};
+    std::vector<std::string> order = kOrder, tucked; // tucked: front strands that come out from behind the ear
 
     // ---------- settings and report
 
@@ -292,7 +313,7 @@ private:
         grain = take_grain(patch);
         skin_light = light(skin);
         if (skin_light < 60) throw Problem("Where the colour map shows face and neck the body is darker than any skin tried");
-        paper_blue = number("paper_blue", [&] { return skin[2] + .7 * (paper[2] - skin[2]); });
+        paper_blue = number("paper_blue", [&] { return skin[2] + std::max(20., .7 * (paper[2] - skin[2])); }); // lit skin is bluer too
     }
 
     // The two eyes on the colour map, left one first.
@@ -389,13 +410,20 @@ private:
         }
         auto part = [&](int k) { return c.mask([&](int i, int, int) { return lab[i] == k; }); };
         // A stroke that ran out of the ear or, where the neck begins, out of the jaw belongs to the neck.
+        // A sharp corner of plain skin, as between lobe and jaw, stays.
         auto smooth = [&](int k, double shrink, double slack, const Mask& where) {
             const Mask whole = part(k), kept = c.grow(c.shrink(whole, shrink), shrink + slack);
-            for (int i = 0; i < c.n; ++i)
-                if (whole[i] && !kept[i] && where[i]) lab[i] = IsNeck;
+            for (const Piece& q : c.pieces(c.mask([&](int i, int, int) { return whole[i] && !kept[i] && where[i]; }), 1)) {
+                const auto bare = std::count_if(q.begin(), q.end(), [&](int i) { return b[4 * i + 2] < paper_blue && light(b, i) > dim(190); });
+                if (k == IsDress || q.size() < 30 || 2 * std::size_t(bare) < q.size())
+                    for (int i : q) lab[i] = IsNeck;
+            }
         };
         smooth(IsEar, 4, 2, Mask(c.n, 1));
         smooth(IsFace, 14, .5, c.grow(beside_paper(part(IsNeck), c.mask([&](int i, int, int) { return lab[i] == IsPaper || lab[i] == None; })), 20));
+        // The bright fringe of the neck outline above a collar is no collar.
+        const Field to_sheet = c.distance(part(IsPaper)), to_neck = c.distance(part(IsNeck));
+        smooth(IsDress, 2.5, 1, c.mask([&](int i, int, int) { return to_sheet[i] < 5 && to_neck[i] < 5; }));
         face = part(IsFace), ear = part(IsEar), neck = part(IsNeck), dress = part(IsDress);
         out = c.mask([&](int i, int, int) { return lab[i] == IsPaper || lab[i] == None; });
         to_out = c.distance(out);
@@ -425,10 +453,10 @@ private:
             return most;
         };
         for (int i = 0; i < c.n; ++i) {
-            if (own[i] || !beside[i] || e[i] > (kind == Edge::Broad ? 6 : joint[i] < 9 ? 1.5 : out[i] ? 6 : 4)) continue;
+            if (own[i] || !beside[i] || e[i] > (kind == Edge::Broad && !(is_dress && joint[i] < 4) ? 6 : joint[i] < 9 ? 1.5 : out[i] ? 6 : 4)) continue;
             const Rgb& under = out[i] ? paper : ground;
             Rgb ink{};
-            if (strongest(i, under, dim(150), ink) < 900) continue;
+            if (strongest(i, under, dim(is_dress && !out[i] ? 190 : 150), ink) < 900) continue; // lace has pale outlines
             const auto [a, own_colour] = unmix(colour(b, i), under, ink);
             if (a > (kind == Edge::Face && !out[i] ? .16 : .06) && !alpha(d, i)) put(d, i, a < .75 ? ink : own_colour, a);
         }
@@ -519,15 +547,34 @@ private:
     void cut_neck() {
         const auto from = value("neck_from", [&] { return Numbers{ear_box.y1 - 10., double(lip_box.y1)}; });
         auto paper_at = [&](int x, int y) { return c.holds(x, y) && out[c.at(x, y)]; };
+        // Outside of a jaw line that meets the neck low down runs a strip as narrow as the stroke. It is not the neck yet.
+        auto broad = [&](int y, int s) { // a little further down
+            const auto ends = neck_ends(y += 8);
+            const int x = s > 0 ? ends.first : ends.second;
+            int wide = 0;
+            while (wide < 12 && c.holds(x + s * wide, y) && neck_main[c.at(x + s * wide, y)]) ++wide;
+            return wide == 12;
+        };
         for (int y = std::max(0, nearest(from[0])); y < c.h - 60 && !left_top; ++y) {
             const int x = neck_ends(y).first;
-            if (x > 1 && paper_at(x - 2, y) && paper_at(neck_ends(y + 8).first - 2, y + 8)) left_top = y + 6;
+            if (x > 1 && paper_at(x - 2, y) && paper_at(neck_ends(y + 8).first - 2, y + 8) && broad(y, 1)) left_top = y + 6;
         }
         for (int y = std::max(0, nearest(from[1])); y < c.h - 60 && !right_top; ++y)
-            if (const int x = neck_ends(y).second; x > 0 && paper_at(x + 2, y)) right_top = y + 6;
+            if (const int x = neck_ends(y).second; x > 0 && paper_at(x + 2, y) && broad(y, -1)) right_top = y + 6;
         if (!left_top || !right_top) throw Problem("The outline of the neck does not meet the background on both sides");
-        left_slope = (neck_ends(left_top + 45).first - neck_ends(left_top).first) / 45.;
-        right_slope = (neck_ends(right_top + 45).second - neck_ends(right_top).second) / 45.;
+        // Rows below the top with paper beside the outline: a collar may end them soon.
+        auto rows = [&](int top, int s) {
+            int most = 0;
+            while (most < 45) {
+                const auto ends = neck_ends(top + most + 1);
+                if (!paper_at((s > 0 ? ends.first : ends.second) - 3 * s, top + most + 1)) break;
+                ++most;
+            }
+            return std::max(8, most);
+        };
+        const int left_rows = rows(left_top, 1), right_rows = rows(right_top, -1);
+        left_slope = double(neck_ends(left_top + left_rows).first - neck_ends(left_top).first) / left_rows;
+        right_slope = double(neck_ends(right_top + right_rows).second - neck_ends(right_top).second) / right_rows;
 
         Image d = solid(neck);
         const Field above = c.distance(c.mask([&](int i, int, int) { return face[i] || ear[i]; }));
@@ -563,12 +610,13 @@ private:
             const int top = side ? right_top : left_top, s = side ? -1 : 1;
             Ink section[15];
             for (int k = 0; k < 15; ++k)
-                section[k] = down(d, top + 3, 40, [&](int y) {
+                section[k] = down(d, top + 3, std::min(40, (side ? right_rows : left_rows) - 3), [&](int y) {
                     const auto ends = neck_ends(y);
                     return (side ? ends.second : ends.first) + s * (k - 6);
                 });
             for (int y = std::max(0, top - 85); y < top + 3; ++y) {
-                const double line = side ? neck_right(y) : neck_left(y);
+                const double line = y < top ? side ? neck_right(y) : neck_left(y)
+                                            : (side ? neck_ends(top).second + right_slope * (y - top) : neck_ends(top).first + left_slope * (y - top));
                 for (int k = -9; k < 7; ++k) {
                     const int x = nearest(line) + s * k;
                     if (!c.holds(x, y)) continue;
@@ -584,7 +632,7 @@ private:
     // The ear reaches 34 px below the cheek. The jaw line at the lobe stays with the face.
     void cut_ear() {
         const Field e = c.distance(ear), to_neck = c.distance(neck);
-        const Mask m = c.mask([&](int i, int, int) { return ear[i] || (face[i] && e[i] < 34 && to_neck[i] > 9); });
+        const Mask m = c.mask([&](int i, int, int) { return ear[i] || (face[i] && e[i] < 34 && (to_neck[i] > 9 || (e[i] < 9 && light(b, i) > dim(200)))); });
         Image d = solid(m);
         edge(d, m, c.mask([&](int i, int, int) { return neck[i] || out[i]; }), skin, Edge::Ear);
         const Field core = c.distance(c.shrink(ear, 4));
@@ -632,11 +680,13 @@ private:
     }
 
     // Image generators leave a blurred seam round the corners of a mouth. Draw both corners again as one thin
-    // stroke that ends within reach px.
+    // stroke that ends within reach px. A corner without a seam and the blunt end of a wide open mouth stay.
     void clean_corners(Image& d, const Mask& zone, int reach) {
         const Mask dark = c.mask([&](int i, int, int) { return zone[i] && light(d, i) < dim(92); });
         const Box q = c.box(c.fill(c.pieces(dark, 12)));
         if (q.width() <= reach) return;
+        // Lips painted without a line between them are dark only here and there. Where that ends is no corner.
+        if (q.width() < .7 * c.box(c.largest(lips_in(d, zone))).width()) return;
         for (int s : {1, -1}) {
             const int end = s > 0 ? q.x0 : q.x1 - 1;
             std::vector<double> line(reach + 1);
@@ -647,6 +697,17 @@ private:
                     if (dark[c.at(end + s * k, y)]) sum += y, ++count;
                 line[k] = count ? sum / count : k ? line[k - 1] : q.centre();
             }
+            int seam = 0, all = 0;
+            auto tall = [&](int k) { // rows from the first dark pixel to the last
+                int first = q.y1, last = q.y0;
+                for (int y = q.y0; y < q.y1; ++y)
+                    if (dark[c.at(end + s * k, y)]) first = std::min(first, y), last = y;
+                return last - first;
+            };
+            for (int k = -11; k <= -4; ++k)
+                for (int y = nearest(line[0]) - 12; y <= line[0] + 12; ++y)
+                    if (c.holds(end + s * k, y) && face[c.at(end + s * k, y)]) ++all, seam += apart(d, base, c.at(end + s * k, y)) > dim(8);
+            if (seam <= .06 * all || tall(5) >= 16 || tall(reach) >= reach) continue; // or open right from the corner
             for (int k = 0; k < 5; ++k) line[k] = line[5] + (line[5] - line[9]) / 4 * (5 - k) * .7;
             for (int k = -12; k <= reach; ++k)
                 for (int y = nearest(line[0]) - 14; y < line[0] + 14; ++y) {
@@ -746,21 +807,97 @@ private:
         return moved[name] = std::move(o);
     }
 
-    void take_mouths() {
-        const Mask zone = c.mask([&](int i, int x, int y) {
-            return x > mouth_zone.x0 && x < mouth_zone.x1 && y > mouth_zone.y0 && y < mouth_zone.y1 && rim[i] > 9;
+    // Pixels in the zone that differ from skin like the lips and the inside of a mouth do.
+    Mask lips_in(const Image& d, const Mask& zone) const {
+        return c.mask([&](int i, int, int) {
+            return zone[i] && (light(d, i) < light(base, i) - dim(26) || warmth(d, i) > warmth(base, i) + dim(33) || redder(d, i) > dim(20));
         });
+    }
+
+    // Px by which a drawn mouth leaves the zone on the left, above, on the right and below. The zone comes from the
+    // closed mouth; an open one may be far wider.
+    Box mouth_beyond(const Image& d) const {
+        Box more;
+        for (int turn = 0; turn < 6; ++turn) {
+            const Box q{mouth_zone.x0 - more.x0, mouth_zone.y0 - more.y0, mouth_zone.x1 + more.x1, mouth_zone.y1 + more.y1};
+            const Mask found = c.largest(lips_in(d, c.mask([&](int i, int x, int y) {
+                return x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1 && rim[i] > 9;
+            })));
+            const Box m = c.box(found);
+            if (m.empty()) break;
+            const int step = std::max(6, nearest(.1 * lip_box.width()));
+            const bool out[] = {m.x0 <= q.x0 + 2, m.y0 <= q.y0 + 2, m.x1 >= q.x1 - 1, m.y1 >= q.y1 - 1};
+            if (!out[0] && !out[1] && !out[2] && !out[3]) break;
+            more.x0 += out[0] * step, more.y0 += out[1] * step, more.x1 += out[2] * step, more.y1 += out[3] * step;
+        }
+        return more;
+    }
+
+    // The upper row of teeth of an open mouth as a picture of its own, laid over the mouth: teeth keep their size when
+    // the mouth closes. Empty where none are told from the lips.
+    Image take_teeth(const Image& mouth, const Box& where) const {
+        Image d = blank();
+        Numbers of_lips;
+        auto deep = [&](int i) { // how much of its colour a pixel has
+            const Rgb p = colour(mouth, i);
+            const double most = std::max({p[0], p[1], p[2], 1.});
+            return 1 - std::min({p[0], p[1], p[2]}) / most;
+        };
+        for (const char* name : {"lipUpper", "lipLower"})
+            for (int i = 0; i < c.n; ++i)
+                if (const Image& lip = layer.at(name); alpha(lip, i) > 200 && light(lip, i) > dim(110)) of_lips.push_back(1 - lip[4 * i + 2] / std::max(1., double(lip[4 * i])));
+        if (of_lips.size() < 40) return d;
+        const auto half = of_lips.begin() + std::ptrdiff_t(of_lips.size() / 2);
+        std::nth_element(of_lips.begin(), half, of_lips.end());
+        const Mask pale = c.mask([&](int i, int x, int y) {
+            return x >= where.x0 && x < where.x1 && y >= where.y0 && y < where.centre() && alpha(mouth, i) > 200
+                   && light(mouth, i) > dim(140) && deep(i) < .68 * *half;
+        });
+        const auto found = c.pieces(pale, 8);
+        if (found.empty() || found[0].size() < std::max(30., .004 * where.width() * where.width())) return d;
+        // The first tooth and those in line with it.
+        Box row{c.w, c.h, 0, 0};
+        auto take = [&](const Piece& q) {
+            for (int i : q) row = {std::min(row.x0, i % c.w), std::min(row.y0, i / c.w), std::max(row.x1, i % c.w + 1), std::max(row.y1, i / c.w + 1)};
+        };
+        take(found[0]);
+        std::vector<int> top(c.w, c.h), end(c.w, -1);
+        for (const Piece& q : found) {
+            Box one{c.w, c.h, 0, 0};
+            for (int i : q) one = {std::min(one.x0, i % c.w), std::min(one.y0, i / c.w), std::max(one.x1, i % c.w + 1), std::max(one.y1, i / c.w + 1)};
+            if (one.centre() < row.y0 - 3 || one.centre() > row.y1 + 3) continue;
+            for (int i : q) top[i % c.w] = std::min(top[i % c.w], i / c.w), end[i % c.w] = std::max(end[i % c.w], i / c.w);
+        }
+        // Gaps between two teeth belong to the row; so does the line below it.
+        for (int x = 0, last = -1; x < c.w; ++x) {
+            if (end[x] < 0) continue;
+            if (last >= 0 && x - last > 1 && x - last < .12 * where.width())
+                for (int u = last + 1; u < x; ++u) {
+                    const double f = double(u - last) / (x - last);
+                    top[u] = nearest(top[last] + f * (top[x] - top[last])), end[u] = nearest(end[last] + f * (end[x] - end[last]));
+                }
+            last = x;
+        }
+        for (int x = 0; x < c.w; ++x)
+            for (int y = top[x]; y <= std::min(c.h - 1, end[x] + 1); ++y)
+                if (const int i = c.at(x, y); alpha(mouth, i)) put(d, i, colour(mouth, i), y > end[x] ? .6 : 1);
+        return d;
+    }
+
+    void take_mouths() {
         const int tips = nearest(number("tips_below", [&] { return lip_box.y0 - 15.; }));
         const std::tuple<char, const char*, Picture> shapes[] = {{'A', "alt", Closed}, {'E', "m_e", MouthE}, {'I', "m_i", MouthI}, {'O', "m_o", MouthO}};
         for (const auto& [key, name, which] : shapes) {
             if (picture[which].empty()) continue;
             line_up(name, which);
             Image& d = moved[name];
+            const Box more = mouth_beyond(d);
+            const Mask zone = c.mask([&](int i, int x, int y) {
+                return x > mouth_zone.x0 - more.x0 && x < mouth_zone.x1 + more.x1 && y > mouth_zone.y0 - more.y0
+                       && y < mouth_zone.y1 + more.y1 && rim[i] > 9;
+            });
             if (key != 'O') clean_corners(d, c.mask([&](int i, int, int y) { return zone[i] && y >= tips; }), 9);
-            const auto strong = c.pieces(c.mask([&](int i, int, int) {
-                return zone[i] && (light(d, i) < light(base, i) - dim(26) || warmth(d, i) > warmth(base, i) + dim(33)
-                                   || redder(d, i) > dim(20));
-            }), 20);
+            const auto strong = c.pieces(lips_in(d, zone), 20);
             if (strong.empty() || strong[0].size() < 60) throw Problem(std::string("No mouth is drawn in ") + name);
             Mask big = c.fill(strong, 0, 1);
             const Field from_big = c.distance(big); // light on a lip can look like skin and cut its rim off
@@ -769,7 +906,9 @@ private:
                     for (int i : strong[k]) big[i] = 1;
             const Mask all = drawn(d, c.grow(big, 7), big, dim(12));
             // The inside of the mouth is solid whatever its colour: what the lips shut off from the skin.
-            auto near = [&](int x, int y) { return x > mouth_box.x0 && x < mouth_box.x1 && y > mouth_box.y0 && y < mouth_box.y1; };
+            auto near = [&](int x, int y) {
+                return x > mouth_box.x0 - more.x0 && x < mouth_box.x1 + more.x1 && y > mouth_box.y0 - more.y0 && y < mouth_box.y1 + more.y1;
+            };
             const Mask outer = c.fill(c.pieces(c.mask([&](int i, int x, int y) { return near(x, y) && !big[i]; }), 1), 0, 1);
             Image z = blank();
             for (int y = 0, i = 0; y < c.h; ++y)
@@ -779,6 +918,7 @@ private:
                     if (a >= .04) put(z, i, lift(colour(d, i), colour(base, i), a), a);
                 }
             mouths[key] = c.box(c.mask([&](int i, int, int) { return alpha(z, i) > 100; }));
+            if (key == 'A' || key == 'E') layer[std::string("t") + key] = take_teeth(z, mouths[key]);
             layer[std::string("m") + key] = std::move(z);
         }
         if (!picture[Laugh].empty()) line_up("joy", Laugh);
@@ -835,12 +975,13 @@ private:
         });
         const Eye eye = find_iris(hole, disc, name);
         eyes.push_back(eye);
-        const double cx = eye.x, cy = eye.y, r = eye.r;
-        auto from_centre = [&](double x, double y) { return std::hypot(x - cx, y - cy); };
+        const double r = eye.r;
 
         // An ellipse round the eye, 1 where the layers of the eye have faded out.
         const Box o = c.box(hole);
-        const double mx = o.middle(), my = o.centre() - 6, wide = o.width() / 2. + 34, tall = o.height() / 2. + 30;
+        const double mx = o.middle(), my = o.centre() - 6, wide = o.width() / 2. + 34;
+        const double fold = eye.round() ? 0 : 14; // the crease lies farther above a high eye
+        const double tall = o.height() / 2. + 30 + fold;
         auto ellipse = [&](int x, int y) { return std::hypot((x - mx) / wide, (y - my) / tall); };
         const Mask zone = c.mask([&](int i, int x, int y) { return face[i] && ellipse(x, y) < 1.12; });
         const Field to_hole = c.distance(hole);
@@ -850,11 +991,56 @@ private:
                 if (hole[c.at(x, y)]) lid[x] = y;
 
         // Lashes: dark strokes round the opening. A thick one may reach a few pixels into it.
-        const Mask dark = c.mask([&](int i, int x, int y) {
-            if (!zone[i] || rim[i] <= 7 || to_hole[i] >= 30 || brow_hair[i]) return false;
-            return hole[i] ? y < lid[x] + 7 && light(b, i) < 96 && from_centre(x, y) >= r * .55
-                           : light(b, i) < std::max(dim(118), plain[i] - 15.);
+        // The upper part of an iris can be as dark; its hue tells it from the lash.
+        const Point ball = hue(median(c.mask([&](int i, int x, int y) {
+            const double h = eye.reach(x, y);
+            return hole[i] && h > r * .45 && h < r * .9 && y < eye.y && y > lid[x] + 7;
+        }), b)), hair = hue(median(c.mask([&](int i, int, int) {
+            return zone[i] && rim[i] > 7 && !hole[i] && to_hole[i] < 8 && light(b, i) < 96;
+        }), b));
+        auto of_ball = [&](int i, int x, int y) {
+            if (eye.round()) return false;
+            const double h = eye.reach(x, y);
+            if (h > r - 3.5) return h < r + 1.5 && y > lid[x] + 2; // its dark ring
+            const Point p = hue(colour(b, i));
+            return std::hypot(p[0] - ball[0], p[1] - ball[1]) < std::hypot(p[0] - hair[0], p[1] - hair[1]);
+        };
+        Mask dark = c.mask([&](int i, int x, int y) {
+            if (!zone[i] || rim[i] <= 7 || to_hole[i] >= 30 + fold || brow_hair[i]) return false;
+            return hole[i] ? y < lid[x] + 7 && light(b, i) < 96 && eye.reach(x, y) >= r * .55 && !of_ball(i, x, y)
+                           : light(b, i) < std::max(dim(118), plain[i] - (to_hole[i] < 4 ? 8. : 15.));
         });
+        // What lies between the edge of the opening and the lash line below it is lid as well, and so is the rest of a
+        // corner that the lashes nearly fill. Left open, an iris that looks to the side would show there as dots.
+        for (int x = o.x0; x < o.x1; ++x) {
+            int first = 0, last = lid[x];
+            while (first < 7 && lid[x] + first < c.h && !dark[c.at(x, lid[x] + first)]) ++first;
+            if (first == 7 || !hole[c.at(x, lid[x] + first)]) continue;
+            for (int y = lid[x]; y < lid[x] + first; ++y) dark[c.at(x, y)] = 1;
+            int open = 0;
+            for (; last < o.y1 && hole[c.at(x, last)]; ++last) open += !dark[c.at(x, last)];
+            if (open < 3)
+                for (int y = lid[x]; y < last; ++y) dark[c.at(x, y)] = 1;
+        }
+        // The dark ring of the iris runs into the lash line, which is no thicker over the iris than beside it.
+        std::vector<int> thick(c.w);
+        for (int x = o.x0; x < o.x1; ++x)
+            while (thick[x] < 8 && lid[x] + thick[x] < c.h && dark[c.at(x, lid[x] + thick[x])]) ++thick[x];
+        const int left = nearest(eye.x - eye.wide()) - 2, right = nearest(eye.x + eye.wide()) + 2;
+        auto usual = [&](int from, int to) { // 0 where the iris fills the eye up to its corner
+            std::vector<int> v;
+            for (int x = std::max(o.x0 + 3, from); x < std::min(o.x1 - 3, to); ++x) v.push_back(thick[x]);
+            if (v.size() < 4) return -1;
+            std::nth_element(v.begin(), v.begin() + std::ptrdiff_t(v.size() / 2), v.end());
+            return v[v.size() / 2];
+        };
+        const int before = usual(left - 10, left), after = usual(right, right + 10);
+        if (before >= 0 && after >= 0)
+            for (int x = std::max(o.x0, left); x < std::min(o.x1, right); ++x) {
+                const double most = before + double(after - before) * (x - left) / (right - left);
+                for (int y = lid[x] + nearest(most) + 1; y < lid[x] + 8 && y < c.h; ++y)
+                    if (eye.reach(x, y) < r + 1.5) dark[c.at(x, y)] = 0;
+            }
         const Mask by_lash = c.mask([&](int i, int, int) {
             bool found = false;
             if (zone[i] && !brow_hair[i]) c.around(i, 2, 2, [&](int j) { found |= dark[j] != 0; });
@@ -873,7 +1059,7 @@ private:
                 const double f = unit((1.12 - ellipse(x, y)) / .14);
                 const Rgb below = colour(clean, i);
                 put(socket, i, below, f);
-                if (!hole[i] && to_hole[i] < 32 && by_lash[i] && rim[i] > 7) {
+                if (!hole[i] && to_hole[i] < 32 + fold && by_lash[i] && rim[i] > 7) {
                     const auto [a, own] = unmix(colour(b, i), below, {36, 28, 28});
                     if (a > .05) put(lash, i, own, a);
                 } else if (dark[i]) put(lash, i, colour(b, i), 1);
@@ -887,19 +1073,64 @@ private:
                 }
             }
 
-        const Mask soft = c.mask([&](int i, int x, int y) { return hole[i] && !dark[i] && y < lid[x] + 11 && by_lash[i]; });
+        auto touches_dark = [&](int i) {
+            bool found = false;
+            c.around(i, 1, 1, [&](int j) { found |= dark[j] != 0; });
+            return found;
+        };
+        const Mask soft = c.mask([&](int i, int x, int y) {
+            if (!hole[i] || dark[i] || y >= lid[x] + 11 || !by_lash[i]) return false;
+            if (eye.round()) return true;
+            if (light(b, i) > 170 && eye.reach(x, y) < r - 3) return false; // a highlight
+            return touches_dark(i) || !of_ball(i, x, y);
+        });
         const Mask clear = c.mask([&](int i, int, int) { return hole[i] && !dark[i] && !soft[i]; });
         const Image white = paint_white(eye, hole, clear, to_hole, lash, high, low, q.x0);
-        const Image iris = paint_iris(eye, clear, name);
-        // Lashes over the ball of the eye: taken off the whole white and the whole iris.
+        Image iris = paint_iris(eye, clear, name);
+        // Lashes over the ball of the eye: taken off the whole white and the whole iris. The lid shades both alike. What
+        // is darker over the iris than beside it is drawn on the iris and goes with it when the eye looks elsewhere.
+        std::array<Numbers, 12> beside;
         for (int i = 0; i < c.n; ++i) {
-            if (!soft[i]) continue;
+            const int x = i % c.w, y = i / c.w;
+            if (soft[i] && eye.reach(x, y) > r + 2) beside[std::clamp(y - lid[x], 0, 11)].push_back(unmix(colour(b, i), colour(white, i), {30, 26, 30}).alpha);
+        }
+        Numbers shade(12);
+        for (int k = 0; k < 12; ++k) {
+            Numbers& v = beside[k];
+            if (v.size() > 3) {
+                std::nth_element(v.begin(), v.begin() + std::ptrdiff_t(v.size() / 2), v.end());
+                shade[k] = v[v.size() / 2];
+            } else shade[k] = k ? shade[k - 1] * .8 : 1;
+            if (k) shade[k] = std::min(shade[k], shade[k - 1]);
+        }
+        for (int i = 0; i < c.n; ++i) {
             const double u = alpha(iris, i) / 255.;
             Rgb below;
             for (int k = 0; k < 3; ++k) below[k] = iris[4 * i + k] * u + white[4 * i + k] * (1 - u);
-            const auto [a, own] = unmix(colour(b, i), below, {30, 26, 30});
+            // The ball goes on a little under the lid. A lid without a dark line does not hide it there.
+            bool ball = alpha(white, i) > 0;
+            if (!hole[i] && zone[i] && !ball) c.around(i, 1, 1, [&](int j) { ball |= alpha(white, j) > 0; });
+            if (zone[i] && (hole[i] ? soft[i] && i / c.w <= lid[i % c.w] + 2 && warmth(b, i) >= warm && light(below) < light(b, i) - dim(12) : ball)) {
+                put(lash, i, colour(b, i), 1);
+                continue;
+            }
+            if (!soft[i]) continue;
+            auto [a, own] = unmix(colour(b, i), below, {30, 26, 30});
+            const int deep = i / c.w - lid[i % c.w];
+            if (u > .5 && deep > 2 && a > shade[std::clamp(deep, 0, 11)] && !touches_dark(i)) {
+                a = shade[std::clamp(deep, 0, 11)];
+                for (int k = 0; k < 3; ++k) iris[4 * i + k] = byte((b[4 * i + k] - a * own[k]) / std::max(.05, 1 - a));
+            }
             if (a > .03) put(lash, i, own, a);
         }
+        std::vector<int> pinholes;
+        for (int i = 0; i < c.n; ++i) {
+            if (!hole[i] || alpha(lash, i) > 200) continue;
+            int closed = 0;
+            c.around(i, 1, 1, [&](int j) { closed += alpha(lash, j) > 200; });
+            if (closed >= 6) pinholes.push_back(i);
+        }
+        for (int i : pinholes) put(lash, i, colour(b, i), 1);
         base = close(c, base, c.mask([&](int i, int x, int y) { return zone[i] && rim[i] > 7 && ellipse(x, y) < .94; }),
                      c.mask([&](int i, int, int) { return sure(base, i, 195); }), grain);
         const std::string k = kSide[side];
@@ -907,32 +1138,93 @@ private:
         layer["lash" + k] = std::move(lash), layer["closed" + k] = std::move(shut), layer["joy" + k] = std::move(laugh);
     }
 
-    // The circle with the strongest step from the dark ring of the iris to the white, on the parts that are seen.
-    Eye find_iris(const Mask& hole, const Box& disc, const std::string& name) const {
-        constexpr int spokes = 72;
-        std::array<Point, spokes> way;
-        for (int t = 0; t < spokes; ++t) way[t] = {std::cos(t * std::acos(-1.) / 36), std::sin(t * std::acos(-1.) / 36)};
+    // Brightness just outside of a point on the edge of the iris less that inside, where both are seen.
+    bool step_at(const Mask& hole, double x, double y, double u, double v, double& step) const {
+        const int ox = nearest(x + 1.5 * u), oy = nearest(y + 1.5 * v), ix = nearest(x - 1.5 * u), iy = nearest(y - 1.5 * v);
+        if (!c.holds(ox, oy) || !c.holds(ix, iy)) return false;
+        const int o = c.at(ox, oy), i = c.at(ix, iy);
+        if (!hole[o] || !hole[i] || light(b, o) < 100 || warmth(b, o) > warm + 4) return false;
+        step = light(b, o) - light(b, i);
+        return true;
+    }
+
+    // The outline with the strongest step from the dark ring of the iris to the white, on the parts that are seen.
+    // Lids only take from the height of an iris, so one that shows higher than wide is no circle.
+    Eye find_iris(const Mask& hole, const Box& disc, const std::string& name) {
+        std::array<Point, Eye::kSpokes> way;
+        for (int t = 0; t < Eye::kSpokes; ++t) way[t] = Eye::spoke(t);
         const double half = disc.width() / 2., x = (disc.x0 + disc.x1 - 1) / 2.;
+        const bool upright = disc.height() > 1.08 * disc.width();
         double best = 0;
         bool found = false;
         Eye eye{};
-        for (double r = half - 5; r <= half + 2; r += .5)
-            for (double cx = x - 5; cx <= x + 5; cx += .5)
-                for (double cy = disc.y1 - r - 6; cy <= disc.y1 - r + 5; cy += 1) {
-                    double sum = 0;
-                    int count = 0;
-                    for (const auto& [u, v] : way) {
-                        auto spot = [&](double reach) { return Point{double(nearest(cx + reach * u)), double(nearest(cy + reach * v))}; };
-                        const Point p = spot(r + 1.5), q = spot(r - 1.5);
-                        if (!c.holds(int(p[0]), int(p[1])) || !c.holds(int(q[0]), int(q[1]))) continue;
-                        const int o = c.at(int(p[0]), int(p[1])), i = c.at(int(q[0]), int(q[1]));
-                        if (!hole[o] || !hole[i] || light(b, o) < 100 || warmth(b, o) > warm + 4) continue;
-                        sum += light(b, o) - light(b, i), ++count;
-                    }
-                    if (count > 12 && (!found || sum / std::sqrt(count) > best)) found = true, best = sum / std::sqrt(count), eye = {cx, cy, r};
-                }
+        auto attempt = [&](double cx, double cy, double r, double tall) {
+            double sum = 0, step = 0;
+            int count = 0;
+            for (const auto& [u, v] : way)
+                if (step_at(hole, cx + r * u, cy + r * tall * v, u, v, step)) sum += step, ++count;
+            if (count > 12 && (!found || sum / std::sqrt(count) > best)) found = true, best = sum / std::sqrt(count), eye = {cx, cy, r, tall, {}};
+        };
+        const double pace = upright ? 1 : .5;
+        for (double tall = upright ? 1.05 : 1; tall <= (upright ? 1.65 : 1); tall += .05)
+            for (double r = half - 5; r <= half + 2; r += pace)
+                for (double cx = x - 5; cx <= x + 5; cx += pace)
+                    for (double cy = disc.y1 - r * tall - 6; cy <= disc.y1 - r * tall + 5; cy += 1) attempt(cx, cy, r, tall);
         if (!found) throw Problem("The edge of the " + name + " iris cannot be found");
+        if (!upright) {
+            // On the far side of a turned head an iris gets narrow although the lids hide its height.
+            const Eye circle = eye;
+            const double plain = best;
+            for (double tall : {1.04, 1.08, 1.12, 1.16})
+                for (double r = circle.r - 5; r <= circle.r; r += .5)
+                    for (double cx = circle.x - 4; cx <= circle.x + 4; cx += .5)
+                        for (double cy = circle.y - 3; cy <= circle.y + 3; cy += 1) attempt(cx, cy, r, tall);
+            if (best < 1.03 * plain) eye = circle;
+        }
+        // Two eyes of one face have irises of about one size. In the shade beside the nose the white is hardly
+        // lighter than the iris, and a circle drawn too small fits the rest of the edge better.
+        if (!upright && !eyes.empty() && eyes[0].round() && eye.r * eye.tall < .88 * eyes[0].r) {
+            const double least = .95 * eyes[0].r;
+            found = false, best = 0;
+            for (double r = least; r <= 1.03 * eyes[0].r; r += .5)
+                for (double cx = x - 5; cx <= x + 5; cx += .5)
+                    for (double cy = disc.y1 - r - 6; cy <= disc.y1 - r + 5; cy += .5) attempt(cx, cy, r, 1);
+            if (!found) throw Problem("The edge of the " + name + " iris cannot be found");
+            return eye;
+        }
+        if (upright) follow_edge(eye, hole);
         return eye;
+    }
+
+    // Drawn irises are no true ellipses. Take the radius from the picture where the edge is seen.
+    void follow_edge(Eye& eye, const Mask& hole) const {
+        constexpr int n = Eye::kSpokes;
+        std::vector<double> seen(n), given(n);
+        for (int t = 0; t < n; ++t) {
+            const auto [u, v] = Eye::spoke(t);
+            double most = 24, step = 0;
+            for (double k = .86; k <= 1.16; k += .5 / eye.r)
+                if (step_at(hole, eye.x + k * eye.r * u, eye.y + k * eye.r * eye.tall * v, u, v, step) && step > most)
+                    most = step, seen[t] = k;
+        }
+        for (int t = 0; t < n; ++t) { // a highlight at the edge misleads single spokes
+            Numbers near;
+            for (int k = -3; k <= 3; ++k)
+                if (seen[(t + k + n) % n] > 0) near.push_back(seen[(t + k + n) % n]);
+            if (near.size() < 3) continue;
+            std::nth_element(near.begin(), near.begin() + std::ptrdiff_t(near.size() / 2), near.end());
+            given[t] = near[near.size() / 2];
+        }
+        eye.edge.assign(n, 1);
+        for (int t = 0; t < n; ++t) {
+            double sum = .05, all = .05; // hidden parts return to the ellipse
+            for (int k = -12; k <= 12; ++k)
+                if (const double v = given[(t + k + n) % n]; v > 0) {
+                    const double w = std::exp(-k * k / 6.);
+                    sum += w * v, all += w;
+                }
+            eye.edge[t] = sum / all;
+        }
     }
 
     // The whole white: what the iris and the lids hide continues the shading from lid to lid of either side.
@@ -944,10 +1236,18 @@ private:
             const int k = column(x);
             return unit((y - high[k]) / std::max(6., low[k] - high[k]));
         };
-        auto beyond = [&](int x, int y, double gap) { return std::hypot(x - eye.x, y - eye.y) > eye.r + gap; };
+        auto beyond = [&](int x, int y, double gap) { return eye.reach(x, y) > eye.r + gap; };
         const Mask sample = c.mask([&](int i, int x, int y) {
             return clear[i] && warmth(b, i) < warm - 2 && light(b, i) > 120 && beyond(x, y, 3);
         });
+        // How uneven the drawn white is from pixel to pixel: 3 to 5 on painted paper, near 1 in a smooth picture.
+        double rough = 0;
+        int spots = 0;
+        const Mask inner = c.shrink(sample, 2);
+        for (int i = 0; i < c.n; ++i)
+            if (inner[i])
+                rough += std::abs(light(b, i) - (light(b, i - 1) + light(b, i + 1) + light(b, i - c.w) + light(b, i + c.w)) / 4), ++spots;
+        const double texture = spots ? 7 * unit((rough / spots - 1.2) / 1.2) : 7;
         std::array<std::array<Rgb, steps + 1>, 2> shade{};
         bool usable[2]{};
         for (int side : {0, 1}) {
@@ -974,7 +1274,7 @@ private:
                 if (!hole[i] && !(to_hole[i] < 2.2 && to_skin[i] > 3)) continue;
                 const double t = depth(x, y) * steps, u = unit((x - eye.x + eye.r) / (2 * eye.r)), v = u * u * (3 - 2 * u);
                 const int j = std::min(steps - 1, int(t));
-                const double f = t - j, uneven = (noise(x, y, 2.2) - .5) * 7;
+                const double f = t - j, uneven = (noise(x, y, 2.2) - .5) * texture;
                 Rgb p;
                 for (int k = 0; k < 3; ++k) {
                     auto at = [&](int side) { return shade[side][j][k] * (1 - f) + shade[side][j + 1][k] * f; };
@@ -996,25 +1296,49 @@ private:
     // higher they are; elsewhere the mean colour of the ring is mixed with the mirrored side.
     Image paint_iris(const Eye& eye, const Mask& clear, const std::string& name) {
         const double cx = eye.x, cy = eye.y, r = eye.r;
-        auto from_centre = [&](double x, double y) { return std::hypot(x - cx, y - cy); };
+        auto from_centre = [&](double x, double y) { return eye.reach(x, y); };
         auto seen = [&](int x, int y) { return c.holds(x, y) && clear[c.at(x, y)]; };
         const Point own = hue(median(c.mask([&](int i, int x, int y) {
             const double h = from_centre(x, y);
             return clear[i] && h > r * .45 && h < r * .9 && y > cy - 2 && light(b, i) < 200;
         }), b)), bare = hue(skin);
+        auto of_iris = [&](int i) {
+            const Point p = hue(colour(b, i));
+            return std::hypot(p[0] - own[0], p[1] - own[1]) < std::hypot(p[0] - bare[0], p[1] - bare[1]);
+        };
+        // The lid colours the last rows over it. A reddish line there would stay in the ball when it moves.
+        Mask lined(c.n);
+        for (const Piece& line : c.pieces(c.mask([&](int i, int x, int y) {
+                 const double h = from_centre(x, y);
+                 return clear[i] && h > r - 8 && h < r + 1 && y > cy && (light(b, i) < 215 ? !of_iris(i) : warmth(b, i) > warm);
+             }), 1)) {
+            bool touches = false;
+            for (int i : line) c.around(i, 1, 1, [&](int j) { touches |= !clear[j]; });
+            if (touches)
+                for (int i : line) lined[i] = 1;
+        }
+        lined = c.grow(lined, 2);
         auto good = [&](int x, int y) {
             if (!seen(x, y)) return false;
             const int i = c.at(x, y);
             const double l = light(b, i);
-            if (l >= 215) return false;
-            if (l < 88 || from_centre(x, y) < r * .9) return true;
-            const Point p = hue(colour(b, i));
-            return std::hypot(p[0] - own[0], p[1] - own[1]) < std::hypot(p[0] - bare[0], p[1] - bare[1]);
+            if (l >= 215 || lined[i]) return false;
+            return l < 88 || from_centre(x, y) < (eye.round() ? r * .9 : r - 1.5) || of_iris(i);
         };
+        // Light spots in the disc. Those that go on into the white beside it belong to the white, the others are
+        // light that falls through the iris.
+        Mask shining(c.n);
+        for (const Piece& spot : c.pieces(c.mask([&](int i, int x, int y) {
+                 return clear[i] && light(b, i) >= 215 && from_centre(x, y) < r + 3;
+             }), 1)) {
+            const bool white = std::any_of(spot.begin(), spot.end(), [&](int i) { return from_centre(i % c.w, i / c.w) > r; });
+            for (int i : spot) shining[i] = !white || from_centre(i % c.w, i / c.w) < (eye.round() ? r * .8 : r - 3);
+        }
         const int span = int(std::ceil(r * 1.6)) + 4;
         std::vector<Mean> whole(span), upper(span); // mean colour by distance from the centre
-        for (int y = int(std::floor(cy - r)); y <= cy + r; ++y)
-            for (int x = int(std::floor(cx - r)); x <= cx + r; ++x) {
+        const double wide = eye.wide(), high = eye.high();
+        for (int y = int(std::floor(cy - high)); y <= cy + high; ++y)
+            for (int x = int(std::floor(cx - wide)); x <= cx + wide; ++x) {
                 if (!good(x, y)) continue;
                 const int k = nearest(from_centre(x, y));
                 whole[k].add(colour(b, c.at(x, y)));
@@ -1037,14 +1361,14 @@ private:
             return Numbers{edge[0], edge[1], edge[2], pupil[0], pupil[1], pupil[2]};
         });
         Image d = blank();
-        for (int y = int(std::floor(cy - r - 1)); y <= cy + r + 1; ++y)
-            for (int x = int(std::floor(cx - r - 1)); x <= cx + r + 1; ++x) {
+        for (int y = int(std::floor(cy - high - 1)); y <= cy + high + 1; ++y)
+            for (int x = int(std::floor(cx - wide - 1)); x <= cx + wide + 1; ++x) {
                 const double h = from_centre(x, y), a = unit(r + .5 - h);
                 if (a <= 0 || !c.holds(x, y)) continue;
                 const int i = c.at(x, y);
                 const Rgb mean = ring(h);
                 Rgb p;
-                if (good(x, y) || (light(b, i) >= 215 && seen(x, y) && h < r * .8)) p = colour(b, i); // or a highlight
+                if (good(x, y) || (shining[i] && !lined[i])) p = colour(b, i);
                 else if (y < cy && h > 4) {
                     int from = y; // the first row below that is seen
                     while (from < cy + 4 && !good(x, from)) ++from;
@@ -1055,18 +1379,31 @@ private:
                             const double l = light(b, c.at(u, v)), away = from_centre(u, v);
                             if (l > 48 && l < 170 && away < r - 3 && away > r * .42) streak.add(colour(b, c.at(u, v)));
                         }
-                    const double shadow = 1 - .35 * unit((from - y) / r), uneven = (noise(x + 9, y * .3, 2) - .5) * 16;
-                    const double to_edge = unit((h - r + 4.5) / 3);
-                    const Rgb middle = streak.get();
+                    const double shadow = 1 - .35 * unit((from - y) / r), to_edge = unit((h - r + 4.5) / 3);
+                    // It goes on from the rows that are seen, but for the rim of a highlight, higher up in the mean.
+                    const Rgb middle = streak.count ? streak.get() : mean;
+                    Mean seam;
+                    for (int v = from; v < from + 3; ++v)
+                        for (int u = x - 1; u <= x + 1; ++u)
+                            if (good(u, v) && light(b, c.at(u, v)) < light(middle) + 25) seam.add(colour(b, c.at(u, v)));
+                    const double near = seam.count ? std::exp(-(from - y) / (.25 * r)) : 0;
+                    const Rgb next = seam.get();
                     for (int k = 0; k < 3; ++k) {
-                        const double body = streak.count ? middle[k] * shadow + uneven : mean[k] * shadow;
+                        const double body = next[k] * near + middle[k] * shadow * (1 - near);
                         p[k] = h < r * .33 ? inks[3 + k] : body * (1 - to_edge) + inks[k] * to_edge;
                     }
                 } else {
-                    const int across = nearest(2 * cy - y);
-                    const Rgb other = good(x, across) ? colour(b, c.at(x, across)) : mean;
-                    const double shadow = y < cy ? 1 - .3 * unit((cy - y) / r) : 1;
-                    for (int k = 0; k < 3; ++k) p[k] = (.7 * mean[k] + .3 * other[k]) * (.15 + .85 * shadow);
+                    // Beside and below what is seen the iris goes on from there, away from the centre.
+                    Mean near;
+                    for (double v = h; v > 1 && near.count < 4; v -= 1) {
+                        const int u = nearest(cx + (x - cx) * v / h), w = nearest(cy + (y - cy) * v / h);
+                        c.around(c.at(std::clamp(u, 0, c.w - 1), std::clamp(w, 0, c.h - 1)), 1, 1, [&](int j) {
+                            if (from_centre(j % c.w, j / c.w) < r - 3 && (good(j % c.w, j / c.w) || (shining[j] && !lined[j]))) near.add(colour(b, j));
+                        });
+                    }
+                    const double to_edge = unit((h - r + 4.5) / 3);
+                    const Rgb inner = near.count ? near.get() : mean;
+                    for (int k = 0; k < 3; ++k) p[k] = inner[k] * (1 - to_edge) + std::min(inner[k], inks[k]) * to_edge;
                 }
                 put(d, i, p, a);
             }
@@ -1185,6 +1522,47 @@ private:
         return v[v.size() / 2];
     }
 
+    // Bright spots of the concept are hair only where a bright strand is drawn; elsewhere skin or paper shows.
+    static constexpr double kBright = 160;
+
+    // The green by the red of a pixel, never below hair_green. Red, as the key colour only takes from it.
+    void find_hair_greens() {
+        hair_greens.fill(hair_green);
+        if (grey) return;
+        const Image& s = picture[Concept];
+        Mask hair(c.n);
+        for (const char* name : kHair) {
+            const Image& d = picture[hair_picture(name)];
+            for (int i = 0; i < c.n; ++i)
+                if (d[4 * i + 1] < std::max(d[4 * i], d[4 * i + 2]) + 4 && light(d, i) > kBright) hair[i] = 1;
+        }
+        hair = c.shrink(hair, 2);
+        constexpr int bins = 26;
+        std::array<Numbers, bins> by_red;
+        for (int i = 0; i < c.n; ++i)
+            if (const double w = warmth(s, i); hair[i] && w > kWarm && !face[i] && !ear[i] && !neck[i] && !dress[i])
+                by_red[s[4 * i] / 10].push_back((double(s[4 * i + 1]) - s[4 * i + 2]) / w);
+        std::array<double, bins> usual{};
+        for (int k = 0; k < bins; ++k) {
+            Numbers& v = by_red[k];
+            usual[k] = k ? usual[k - 1] : hair_green;
+            if (v.size() < 1500) continue;
+            std::nth_element(v.begin(), v.begin() + std::ptrdiff_t(v.size() / 2), v.end());
+            usual[k] = std::clamp(v[v.size() / 2], usual[k], .95);
+        }
+        for (int r = 0; r < 256; ++r) {
+            const double at = std::clamp(r / 10. - .5, 0., bins - 1.);
+            const int k = std::min(bins - 2, int(at));
+            hair_greens[r] = usual[k] + (usual[k + 1] - usual[k]) * (at - k);
+        }
+    }
+    double green_at(double red) const { return hair_greens[byte(red)]; }
+    // The most green a hair pixel of this red and blue can have.
+    double most_green(double red, double blue, double slack) const {
+        const double own = green_at(red), warm_by = std::max(0., red - blue);
+        return std::min(blue + (own + slack) * warm_by + 2, (red + blue) / 2 + 3 + std::max(0., own - .42) * warm_by);
+    }
+
     void key_hair() {
         const Mask frame = c.mask([&](int, int x, int y) { return x < 12 || y < 12 || x >= c.w - 12; });
         std::map<std::string, Rgb> key;
@@ -1193,13 +1571,16 @@ private:
             if (k[1] < 150 || k[0] > 110 || k[2] > 110) throw Problem(std::string("The background of ") + name + " is not green");
         }
         hair_green = number("hair_green", [&] { return find_hair_green(); });
-        const double hair_blue = number("hair_blue", [] { return 8; }), slope = hair_green + .106;
+        find_hair_greens();
+        const double hair_blue = number("hair_blue", [] { return 8; });
         for (const std::string name : kHair) {
             const Image& s = picture[hair_picture(name)];
             const Rgb k = key[name];
-            auto excess = [&](const Rgb& p) { return p[1] - (p[2] + slope * (p[0] - p[2])); }; // green the hair cannot have
+            auto excess = [&](const Rgb& p) { return p[1] - (p[2] + (green_at(p[0]) + .106) * (p[0] - p[2])); }; // green the hair cannot have
             const double span = excess(k) - 3;
             const Field to_ground = c.distance(c.mask([&](int i, int, int) { return 1 - excess(colour(s, i)) / span < .05; }));
+            Mask sure(c.n);
+            const Field to_open = c.distance(c.fill(c.pieces(c.mask([&](int i, int, int) { return 1 - excess(colour(s, i)) / span < .35; }), 12)));
             const auto painted = boxes("solid." + name); // strands the generator painted in the key colour, found by looking
             Image d = blank();
             Field& left = tinge[name] = Field(c.n);
@@ -1208,16 +1589,27 @@ private:
                     const Rgb p = colour(s, i);
                     const double green = excess(p);
                     double a = 1 - green / span;
-                    const bool deep = to_ground[i] > 3;
-                    if (a > .94 || (deep && a > .55)
+                    const bool deep = to_ground[i] > 3; // not at the edge of a hole that lets the ground through
+                    sure[i] = a > .94;
+                    if (deep && a > .55 && to_open[i] <= 2) a = unit((a - .3) / .4);
+                    if (sure[i] || (deep && a > .55 && to_open[i] > 2)
                         || (deep && a > .12 && std::any_of(painted.begin(), painted.end(), [&](const Box& q) { return q.holds(x, y); }))) a = 1;
                     else if (a < .05) continue;
                     left[i] = float(unit((green - 2) / 22));
                     Rgb own = lift(p, k, a);
-                    own[1] = std::min({own[1], own[2] + (hair_green + .096) * std::max(0., own[0] - own[2]) + 2, (own[0] + own[2]) / 2 + 3});
+                    own[1] = std::min(own[1], most_green(own[0], own[2], .096));
                     own[2] = std::min(own[2], own[0] + hair_blue);
                     put(d, i, own, a);
                 }
+            // Taking the green out of a dark pixel can leave nothing. Hair is no darker there than right beside it.
+            for (int i = 0; i < c.n; ++i) {
+                if (sure[i] || !alpha(d, i)) continue;
+                int darkest = -1;
+                c.around(i, 4, 4, [&](int j) {
+                    if (sure[j] && (darkest < 0 || light(d, j) < light(d, darkest))) darkest = j;
+                });
+                if (darkest >= 0 && light(d, i) < light(d, darkest)) std::copy_n(&d[4 * darkest], 3, &d[4 * i]);
+            }
             // Pinholes are paint the key took for background.
             for (const Piece& hole : c.pieces(c.mask([&](int i, int, int) { return alpha(d, i) < 150; }), 1)) {
                 if (hole.size() >= 26) continue;
@@ -1244,12 +1636,25 @@ private:
             return double(nearest(y + .35 * (eye_height - y)));
         });
         const Mask under = c.shrink(top, 12);
-        for (const char* name : {"lockL", "lockR"}) {
+        for (const std::string name : {"lockL", "lockR"}) {
             Image& d = layer[name];
             for (int y = 0, i = 0; y < c.h && y < root; ++y)
                 for (int x = 0; x < c.w; ++x, ++i)
                     if (!under[i]) d[4 * i + 3] = 0;
+            // Other front strands spring from the temple. One that begins beside the ear comes out from behind it.
+            const Box q = c.box(c.mask([&](int i, int, int) { return alpha(d, i) > 200; }));
+            if (q.empty() || q.y0 < ear_box.y0 + .25 * ear_box.height() || q.x0 >= ear_box.x1 || q.x1 <= ear_box.x0) continue;
+            tucked.push_back(name);
+            order.erase(std::find(order.begin(), order.end(), name));
+            order.insert(std::find(order.begin(), order.end(), "ear"), name);
         }
+    }
+    bool behind_ear(const std::string& name) const {
+        return name == "back" || std::find(tucked.begin(), tucked.end(), name) != tucked.end();
+    }
+
+    bool is_paper(const Rgb& p) const {
+        return std::max({std::abs(p[0] - paper[0]), std::abs(p[1] - paper[1]), std::abs(p[2] - paper[2])}) <= 14;
     }
 
     // One brightness curve for all pieces, then the tint of every piece follows the concept at every brightness.
@@ -1264,7 +1669,7 @@ private:
             for (int i = 0; i < c.n; ++i) {
                 if (alpha(d, i) > 250) shown[i] = 1, value_of[i] = float(light(d, i));
                 else if (alpha(d, i) > 10) shown[i] = 0;
-                if (name == "back" && (face[i] || ear[i] || neck[i] || dress[i])) shown[i] = 0;
+                if (behind_ear(name) && (face[i] || ear[i] || (name == "back" && (neck[i] || dress[i])))) shown[i] = 0;
             }
         }
         const Mask sample = c.shrink(shown, 5);
@@ -1276,7 +1681,8 @@ private:
             const Rgb p = colour(s, i);
             const double l = light(p);
             // Paper between the strands, and skin that shows at the parting or beside a strand drawn elsewhere.
-            if (l > 205 || (grey ? p[0] - p[2] > kWarm : p[0] - p[2] < 6 && l > 90)) continue;
+            if (is_paper(p)) continue;
+            if ((l > 205 && (grey || p[0] - p[2] < 6 || value_of[i] < kBright)) || (grey ? p[0] - p[2] > kWarm : p[0] - p[2] < 6 && l > 90)) continue;
             ++have[nearest(value_of[i])], ++want[nearest(l)];
             goal[int(l / 10)].add({p[0] - l, p[1] - l, p[2] - l});
         }
@@ -1330,7 +1736,57 @@ private:
                 for (int k = 0; k < 3; ++k) d[4 * i + k] = byte(t + (1 - left[i]) * (p[k] - l - usual[k]) + wanted[k]);
                 const double red = d[4 * i], blue = d[4 * i + 2];
                 d[4 * i + 1] = byte(std::max<double>(d[4 * i + 1], blue + (hair_green - .074) * (red - blue)));
-                d[4 * i + 1] = byte(std::min({double(d[4 * i + 1]), blue + (hair_green + .056) * std::max(0., red - blue) + 2, (red + blue) / 2 + 3}));
+                d[4 * i + 1] = byte(std::min<double>(d[4 * i + 1], most_green(red, blue, .056)));
+            }
+        }
+        // Hair dyed from the roots to the tips has another tint at every height, which one tint by brightness mixes up.
+        // What is left between the pieces and the concept, as a share of the brightness, from the rows around: of the
+        // piece itself, and of all pieces where the concept shows little of it.
+        constexpr std::size_t count = std::size(kHair), all = count;
+        std::vector<int> worn(c.n, -1); // the piece in sight
+        for (const std::string name : {"back", "lockR", "lockL", "crown"}) {
+            const int which = int(std::find(std::begin(kHair), std::end(kHair), name) - std::begin(kHair));
+            for (int i = 0; i < c.n; ++i)
+                if (sample[i] && alpha(layer[name], i) > 250) worn[i] = which;
+        }
+        std::array<std::vector<Rgb>, count + 1> row;
+        std::array<Numbers, count + 1> bright;
+        for (auto& r : row) r.resize(c.h);
+        for (auto& r : bright) r.resize(c.h);
+        for (int y = 0, i = 0; y < c.h; ++y)
+            for (int x = 0; x < c.w; ++x, ++i) {
+                if (worn[i] < 0) continue;
+                const Rgb p = colour(s, i), q = colour(layer[kHair[worn[i]]], i);
+                const double l = light(p), m = light(q);
+                if (l > 200 || m > 200 || (grey ? p[0] - p[2] > kWarm : p[0] - p[2] < 6) || is_paper(p)) continue;
+                for (const std::size_t to_row : {std::size_t(worn[i]), all}) {
+                    for (int k = 0; k < 3; ++k) row[to_row][y][k] += (p[k] - l) - (q[k] - m) * l / std::max(m, 1.);
+                    bright[to_row][y] += l;
+                }
+            }
+        const double wide = .05 * c.h, trust = .02 * std::accumulate(bright[all].begin(), bright[all].end(), 0.);
+        auto near_row = [&](std::size_t which, int y, const Rgb& otherwise) {
+            Rgb sum{};
+            double weight = trust;
+            for (int k = 0; k < 3; ++k) sum[k] = trust * otherwise[k];
+            for (int v = 0; v < c.h; ++v) {
+                const double w = std::exp(-.5 * (v - y) * (v - y) / (wide * wide));
+                weight += w * bright[which][v];
+                for (int k = 0; k < 3; ++k) sum[k] += w * row[which][v][k];
+            }
+            for (double& v : sum) v /= weight;
+            return sum;
+        };
+        std::vector<Rgb> common(c.h), by_height(c.h);
+        for (int y = 0; y < c.h; ++y) common[y] = near_row(all, y, {});
+        for (std::size_t which = 0; which < count; ++which) {
+            Image& d = layer[kHair[which]];
+            for (int y = 0; y < c.h; ++y) by_height[y] = near_row(which, y, common[y]);
+            for (int i = 0; i < c.n; ++i) {
+                if (!alpha(d, i)) continue;
+                const Rgb p = colour(d, i);
+                const double l = std::min(light(p), 180.); // white glints stay white
+                for (int k = 0; k < 3; ++k) d[4 * i + k] = byte(p[k] + l * by_height[i / c.w][k]);
             }
         }
         // A single strand has the colours of the lit and of the shaded hair.
@@ -1400,11 +1856,149 @@ private:
 
     // ---------- shadows and clean-up
 
+    // How far below the jaw the shadow of the concept reaches in every column from..to, and the share of red, green
+    // and blue it takes, and how softly it ends. Empty where the concept hides too much of the neck or draws no shadow
+    // with an end.
+    Numbers shadow_ends(const std::vector<int>& edges, int from, int to, Rgb& share, double& soft) const {
+        const int deep = nearest(.4 * head_box.height()), first = 5;
+        const Image& d = picture[Concept];
+        Mask hair(c.n);
+        for (const char* name : {"lockL", "lockR", "crown"})
+            if (const auto it = layer.find(name); it != layer.end())
+                for (int i = 0; i < c.n; ++i) hair[i] |= alpha(it->second, i) > 9;
+        const Mask near_hair = c.grow(hair, 4);
+        // Taken from the skin, 0 to 1; below 0 where the neck cannot be seen.
+        auto dark = [&](int x, int y) {
+            if (!c.holds(x, y)) return -1.;
+            const int i = c.at(x, y);
+            if (!neck[i] || near_hair[i] || light(b, i) < .86 * skin_light) return -1.;
+            const double v = 1 - light(d, i) / light(b, i);
+            return v > .45 ? -1. : std::max(0., v); // an outline or a strand
+        };
+        Numbers strong;
+        for (int x = from; x < to; ++x)
+            for (int y = edges[x] + first; y < edges[x] + first + 14; ++y)
+                if (const double v = dark(x, y); v >= 0) strong.push_back(v);
+        if (double(strong.size()) < 14 * .3 * (to - from)) return {};
+        const auto most = strong.begin() + std::ptrdiff_t(strong.size() * 3 / 4);
+        std::nth_element(strong.begin(), most, strong.end());
+        if (*most < .08) return {};
+        const double half = .5 * *most;
+        std::vector<Point> seen;
+        Numbers slopes; // of its edge, a row
+        for (int x = from; x < to; ++x) {
+            std::vector<Point> rows; // how far below the jaw, how dark
+            for (int k = first; k < deep; ++k) {
+                Numbers near;
+                for (int u = -2; u <= 2; ++u)
+                    if (const double v = dark(x + u, edges[x] + k); v >= 0) near.push_back(v);
+                if (near.size() < 3) continue;
+                std::nth_element(near.begin(), near.begin() + std::ptrdiff_t(near.size() / 2), near.end());
+                rows.push_back({double(k), near[near.size() / 2]});
+            }
+            // Beside the hair the whole neck is darker. What stays far below the jaw is not its shadow.
+            Numbers far;
+            for (std::size_t k = rows.size() * 2 / 3; k < rows.size(); ++k) far.push_back(rows[k][1]);
+            if (far.empty()) continue;
+            std::nth_element(far.begin(), far.begin() + std::ptrdiff_t(far.size() / 2), far.end());
+            const double stays = far[far.size() / 2];
+            if (stays > half) continue;
+            int count = 0, end = 0, light_rows = 0;
+            for (const auto& [k, v] : rows) {
+                if (light_rows >= 8) break;
+                ++count;
+                if (v - stays >= half) end = int(k) + 1, light_rows = 0;
+                else ++light_rows;
+            }
+            Mean above, below;
+            for (const auto& [k, v] : rows)
+                if (k >= end - 5 && k < end + 5) (k < end ? above : below).add({v, 0, 0});
+            if (count >= 12 && light_rows >= 8 && above.count > 3 && below.count > 3) slopes.push_back((above.get()[0] - below.get()[0]) / 5);
+            // Darker than the skin down to where the neck stops being seen: no end to take.
+            if (count >= 12 && light_rows >= 8) seen.push_back({double(x), double(end)});
+        }
+        if (double(seen.size()) < .4 * (to - from)) return {};
+        // The end of a shadow is a line. Uneven skin gives ends that jump from column to column.
+        Numbers jump;
+        for (std::size_t k = 6; k < seen.size(); ++k) jump.push_back(std::abs(seen[k][1] - seen[k - 6][1]));
+        std::nth_element(jump.begin(), jump.begin() + std::ptrdiff_t(jump.size() * 3 / 4), jump.end());
+        if (jump[jump.size() * 3 / 4] > .03 * deep) return {};
+        // A straight line through what is seen near goes on where hair hides the neck.
+        Numbers ends;
+        const double reach = .09 * (to - from);
+        for (int x = from; x < to; ++x) {
+            double w = 0, sx = 0, sy = 0, xx = 0, xy = 0, gap = 1e9;
+            for (const auto& [u, v] : seen) gap = std::min(gap, std::abs(u - x));
+            const double wide = reach + .6 * gap;
+            for (const auto& [u, v] : seen) {
+                const double q = std::exp(-.5 * (u - x) * (u - x) / (wide * wide));
+                w += q, sx += q * u, sy += q * v, xx += q * u * u, xy += q * u * v;
+            }
+            const double mx = sx / w, my = sy / w, slope = (xy / w - mx * my) / std::max(1., xx / w - mx * mx);
+            ends.push_back(std::clamp(my + slope * (x - mx) * (gap > reach ? reach / gap : 1), 0., double(deep)));
+        }
+        std::array<Numbers, 3> left;
+        for (int x = from; x < to; ++x)
+            for (int k = first; k < ends[x - from] - 3; ++k)
+                if (dark(x, edges[x] + k) >= half)
+                    for (int j = 0, i = c.at(x, edges[x] + k); j < 3; ++j) left[j].push_back(1 - d[4 * i + j] / double(b[4 * i + j]));
+        if (left[0].size() < 300) return {};
+        if (slopes.size() > 20) {
+            const auto usual = slopes.begin() + std::ptrdiff_t(slopes.size() / 2);
+            std::nth_element(slopes.begin(), usual, slopes.end());
+            // The steepest part of a blurred edge. A slow change between two tones is no edge.
+            if (const double found = 2 * half / (2.5 * std::max(*usual, 1e-3)); found <= .02 * head_box.height()) soft = std::max(2., found);
+        }
+        for (int j = 0; j < 3; ++j) {
+            const auto middle = left[j].begin() + std::ptrdiff_t(left[j].size() / 2);
+            std::nth_element(left[j].begin(), middle, left[j].end());
+            share[j] = std::clamp(*middle, .01, .45);
+        }
+        return ends;
+    }
+
     void cast_shadows() {
+        // Paper in the shade of an ear or in a narrow corner was not told from skin by its colour alone.
+        Mask sheet = out;
+        std::vector<int> grown;
+        auto far_from = [&](int i, const Rgb& p) {
+            return std::max({std::abs(b[4 * i] - p[0]), std::abs(b[4 * i + 1] - p[1]), std::abs(b[4 * i + 2] - p[2])});
+        };
+        for (int i = 0; i < c.n; ++i)
+            if (out[i]) grown.push_back(i);
+        for (std::size_t k = 0; k < grown.size(); ++k)
+            c.beside(grown[k], [&](int j) {
+                if (!sheet[j] && !dress[j] && to_out[j] <= 6 && far_from(j, paper) < .5 * far_from(j, skin)) sheet[j] = 1, grown.push_back(j);
+            });
+        const Field to_sheet = c.distance(sheet);
+        const Mask body = c.mask([&](int i, int, int) { return to_sheet[i] > 2; });
+        const Field inner = c.blur(Field(body.begin(), body.end()), 1);
         for (const char* name : {"neck", "ear", "face"}) { // paper that stayed at the outline would light up over dark hair
             Image& d = layer[name];
-            for (int i = 0; i < c.n; ++i)
-                if (alpha(d, i) && to_out[i] <= 2.5 && light(d, i) > dim(185)) d[4 * i + 3] = 0;
+            Mask bare(c.n); // an outline painted without ink: skin up to the paper
+            std::vector<int> paper_left;
+            for (int i = 0; i < c.n; ++i) {
+                if (!alpha(d, i) || to_sheet[i] > 2.5 || light(d, i) <= dim(185)) continue;
+                paper_left.push_back(i);
+                bool ink = false;
+                c.around(i, 3, 3, [&](int j) { ink |= alpha(d, j) > 100 && light(d, j) < dim(150); });
+                bare[i] = !ink;
+            }
+            for (int i : paper_left)
+                if (!bare[i]) d[4 * i + 3] = 0;
+            // Cut there it would show steps. It runs out over two pixels in the colour of the skin beside it.
+            const Mask by_bare = c.grow(bare, 2);
+            for (int i = 0; i < c.n; ++i) {
+                if (!by_bare[i] || !alpha(d, i) || to_sheet[i] > 4.5) continue;
+                if (to_sheet[i] <= 2.5) {
+                    Mean mean;
+                    c.around(i, 3, 3, [&](int j) {
+                        if (alpha(d, j) > 240 && to_sheet[j] > 2.5) mean.add(colour(d, j));
+                    });
+                    if (mean.count) put(d, i, mean.get(), alpha(d, i) / 255.);
+                }
+                fade(d, i, inner[i]);
+            }
         }
         // Under the jaw: a layer of its own, which the converter clips by the neck. Where from, where to, how deep.
         const auto jaw = value("jaw", [&] {
@@ -1413,18 +2007,29 @@ private:
         });
         const double from = jaw[0], wide = jaw[1] - jaw[0];
         if (wide < 20) throw Problem("The jaw has no width to cast a shadow");
+        // Its lower end as in the concept, where that shows the neck below enough of the jaw.
+        std::vector<int> edges(c.w);
+        for (int x = 0; x < c.w; ++x) {
+            edges[x] = c.h - 1;
+            while (edges[x] > 0 && !face[c.at(x, edges[x])]) --edges[x];
+        }
+        Rgb drawn_shade{};
+        double drawn_soft = 2;
+        const Numbers drawn = given.count("value.jaw") ? Numbers{} : shadow_ends(edges, std::max(0, nearest(from)), int(std::min<double>(c.w, jaw[1])), drawn_shade, drawn_soft);
         Mask inside(c.n);
         for (int x = std::max(0, nearest(from)); x < std::min<double>(c.w, jaw[1]); ++x) {
-            int edge = c.h - 1;
-            while (edge > 0 && !face[c.at(x, edge)]) --edge;
-            const double end = edge + std::clamp((x - from - 10) / (.8 * wide), 0., 1.15) * jaw[2] + 4 * noise(x, 3, 26) + 2 * noise(x, 7, 7);
+            const int edge = edges[x];
+            const double end = drawn.empty()
+                ? edge + std::clamp((x - from - 10) / (.8 * wide), 0., 1.15) * jaw[2] + 4 * noise(x, 3, 26) + 2 * noise(x, 7, 7)
+                : edge + drawn[x - std::max(0, nearest(from))];
             for (int y = std::max(0, edge - 90); y < std::min<double>(c.h, end); ++y) inside[c.at(x, y)] = 1;
         }
-        const Field soft = c.blur(Field(inside.begin(), inside.end()), 1);
+        const Field soft = c.blur(Field(inside.begin(), inside.end()), drawn.empty() ? 1 : nearest(drawn_soft));
         const Field depth = c.distance(c.mask([&](int i, int, int) { return !inside[i]; }));
         // The share of the skin's red, green and blue the shadow takes: as in the concept, where its neck is seen.
         const auto shade = value("jaw_shade", [&] {
             const Numbers most{.255, .301, .327}, least{.08, .1, .12};
+            if (!drawn.empty()) return Numbers{drawn_shade[0], drawn_shade[1], drawn_shade[2]};
             const Mask bare = c.shrink(c.mask([&](int i, int, int) {
                 return neck[i] && !alpha(layer["lockL"], i) && !alpha(layer["lockR"], i) && !alpha(layer["crown"], i);
             }), 6);
@@ -1465,13 +2070,36 @@ private:
                 cover[c.at(x, y)] = float(std::max<double>(alpha(crown, j), .5 * alpha(fly, k)) / 255);
             }
         cover = c.blur(std::move(cover), 1);
-        for (const char* name : {"face", "ear"}) {
+        // The share of red, green and blue it takes, as in the concept where that shows enough shaded forehead.
+        const auto share = value("forehead_shade", [&] {
+            const Numbers most{.2, .27, .31}, least{.02, .06, .07};
+            Mask hair(c.n);
+            for (const char* name : {"crown", "lockL", "lockR"})
+                for (int i = 0; i < c.n; ++i)
+                    if (alpha(layer[name], i) > 9) hair[i] = 1;
+            const Field to_hair = c.distance(hair), to_eye = c.distance(is({White, Iris, Brow}));
+            std::array<Numbers, 3> left;
+            for (int i = 0; i < c.n; ++i) {
+                if (cover[i] < .8f || rim[i] < 7 || to_hair[i] < 2 || to_eye[i] < 9 || light(base, i) < .9 * skin_light
+                    || light(picture[Concept], i) < .6 * light(base, i)) continue; // or a strand of the concept
+                for (int k = 0; k < 3; ++k) left[k].push_back(1 - picture[Concept][4 * i + k] / double(base[4 * i + k]));
+            }
+            if (double(left[0].size()) < .043 * eye_gap * eye_gap) return most;
+            Numbers found;
+            for (int k = 0; k < 3; ++k) {
+                const auto middle = left[k].begin() + std::ptrdiff_t(left[k].size() / 2);
+                std::nth_element(left[k].begin(), middle, left[k].end());
+                found.push_back(std::clamp(*middle, least[k], most[k]));
+            }
+            return found;
+        });
+        for (const char* name : {"face", "ear", "sockL", "sockR", "closedL", "closedR", "joyL", "joyR"}) {
             Image& d = layer[name];
+            if (d.empty()) continue;
             for (int y = 0, i = 0; y < c.h; ++y)
                 for (int x = 0; x < c.w; ++x, ++i) {
                     if (!alpha(d, i) || cover[i] <= .01f) continue;
                     const double strength = cover[i] * (1 + .16 * noise(x, y, 6) + .14 * noise(x, y, 28));
-                    const double share[] = {.2, .27, .31};
                     for (int k = 0; k < 3; ++k) d[4 * i + k] = byte(d[4 * i + k] * (1 - strength * share[k]));
                 }
         }
@@ -1525,13 +2153,13 @@ private:
     void write() {
         Image rest = blank();
         const std::string size = "\"box\":[0,0," + std::to_string(c.w) + ',' + std::to_string(c.h) + "]}";
-        for (const std::string& name : kOrder) {
+        for (const std::string& name : order) {
             Image& d = layer[name];
             if (d.empty()) d = blank();
             Box q = c.box(c.mask([&](int i, int, int) { return alpha(d, i) > 5; }));
             if (q.empty()) {
                 const bool asked = name != "fly" && !(name.rfind("joy", 0) == 0 && picture[Laugh].empty())
-                                   && !(name.size() == 2 && name[0] == 'm' && !mouths.count(name[1]));
+                                   && !(name.size() == 2 && (name[0] == 't' || (name[0] == 'm' && !mouths.count(name[1]))));
                 if (asked) note("Layer " + name + " is empty and was left out");
                 continue;
             }
@@ -1542,7 +2170,7 @@ private:
             send("{\"layer\":\"" + name + "\",\"box\":[" + std::to_string(q.x0) + ',' + std::to_string(q.y0) + ','
                  + std::to_string(q.width()) + ',' + std::to_string(q.height()) + "]}", part);
             // Composite of the rest pose, clipped the way the converter clips.
-            const bool hidden = (name.size() == 2 && name[0] == 'm') || name.rfind("closed", 0) == 0 || name.rfind("joy", 0) == 0;
+            const bool hidden = name.size() == 2 || name.rfind("closed", 0) == 0 || name.rfind("joy", 0) == 0;
             if (hidden) continue;
             const std::string clip = name == "chin" ? "neck" : name.rfind("iris", 0) == 0 ? "white" + name.substr(4) : "";
             if (clip.empty()) over(rest, d);
@@ -1558,8 +2186,11 @@ private:
         const double hem = number("dress_top", [&] { return double(c.box(c.largest(dress)).y0); });
         const Box tip = c.box(nose);
         report << "{\"report\":{\"stats\":{\"head\":" << text(c.box(face)) << ",\"eyes\":[";
-        for (std::size_t k = 0; k < eyes.size(); ++k)
-            report << (k ? "," : "") << "{\"cx\":" << eyes[k].x << ",\"cy\":" << eyes[k].y << ",\"r\":" << eyes[k].r << '}';
+        for (std::size_t k = 0; k < eyes.size(); ++k) {
+            report << (k ? "," : "") << "{\"cx\":" << eyes[k].x << ",\"cy\":" << eyes[k].y << ",\"r\":" << eyes[k].r;
+            if (eyes[k].tall != 1) report << ",\"tall\":" << eyes[k].tall;
+            report << '}';
+        }
         report << "],\"ear\":" << text(c.box(ear)) << ",\"nose\":[" << tip.middle() + 8 << ',' << tip.y1 - 14
                << "],\"mouth\":" << text(mouths['M']) << ",\"mouths\":{";
         for (const char* sign = ""; const auto& [key, where] : mouths) report << sign << '"' << key << "\":" << text(where), sign = ",";

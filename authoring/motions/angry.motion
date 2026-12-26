@@ -1,0 +1,29 @@
+morph2d_motion 1
+id angry
+title ko 화남
+title en Angry
+group expression
+play hold
+fade 0.25 0.45
+track brow_in
+key 0 -1
+track brow_out
+key 0 0.5
+track brow_mid
+key 0 -0.13
+track brow_knit
+key 0 0.31
+track slant
+key 0 0.15
+track lid
+key 0 -0.12
+track smile
+key 0 -1
+track wide
+key 0 -0.08
+track blush
+key 0 0.4
+track pitch
+key 0 -4
+track yaw
+key 0 -3

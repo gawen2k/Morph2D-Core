@@ -3,9 +3,11 @@
 The description lists separate layers and the fields that move them: a head depth
 field turned by yaw and pitch, a tilt about a neck pivot, hair that hangs back from
 the turn, a jaw drop, mouth pictures fitted into a mouth box and a skin field round
-the mouth. `Rig.place` is the reference for one point. `convert` writes a version 3
-model that keys the head turn on yaw and pitch together and fades the mouth pictures;
-with plain it writes a version 2 model of single-axis stages and switched pictures.
+the mouth. The optional face section adds lids, gaze, brows, mouth corners, blush,
+breath and hair sway (authoring.parallax_face). `Rig.place` is the reference for one
+point. `convert` writes a version 3 model that keys the head turn on yaw and pitch
+together and fades the mouth pictures; with plain it writes a version 2 model of
+single-axis stages and switched pictures, without the face section.
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import exposure, images
+from . import exposure, images, parallax_face
+from .parallax_face import MOUTH, Face
 from .model import (LEGACY_BYTES, LEGACY_DEFORMERS, MAX_BYTES, MAX_DEFORMERS, Binding, Deformer, Model, Part,
                     Runtime, Sample)
 
@@ -26,6 +29,7 @@ FORMAT = "morph2d.parallax"
 KINDS = ("still", "body", "neck", "head", "back", "side", "loose")
 HAIR = ("back", "side", "loose")
 MAX_PARTS = 256
+TEETH = 1.7  # how much larger than the rest of a mouth the upper teeth may get when it closes
 MAX_AXES = 32
 MAX_SAMPLES = 256
 NARROW_ROWS = 8  # a pin spanning fewer rows of the tilt grid gets a stage of its own
@@ -94,6 +98,23 @@ class Rig:
                 raise ValueError(f"Layer {layer['id']} is clipped by unknown layer")
         if self.visemes and self.closed is None:
             raise ValueError("Visemes need the closed mouth box")
+        self.shapes = mouth.get("shapes") or {}
+        if any(shape["show"] not in (None, *ids) for shape in self.shapes.values()):
+            raise ValueError("A mouth shape shows an unknown viseme")
+        self.plain = False
+        self.face = Face(data["face"], self.layers, self.closed) if data.get("face") else None
+
+    def bare(self) -> Rig:
+        """The rig a version 2 model can hold: no face section, and none of the pictures only it shows."""
+        layers = []
+        for layer in self.layers:
+            if "paint" in layer:
+                continue
+            kept = {k: v for k, v in layer.items() if k not in ("eye", "role", "brow", "swing")}
+            layers.append(dict(kept, hidden=True) if layer.get("role") in parallax_face.SHUT else kept)
+        rig = Rig({k: v for k, v in dict(self.data, layers=layers).items() if k != "face"})
+        rig.plain = True
+        return rig
 
     def moving(self) -> list[dict]:
         """Visible layers and the hidden ones whose alpha clips a visible layer."""
@@ -115,6 +136,20 @@ class Rig:
                 box[i] += p * (v["to"][i] - self.closed[i])
         return box
 
+    def mouth_shift(self, pose: dict) -> list[float]:
+        """How far the sides of the mouth box are from the closed mouth, in the order of MOUTH."""
+        box = self.mouth_box(pose.get("say"))
+        return [box[i] - self.closed[i] + pose.get(name, 0.0) for i, name in enumerate(MOUTH)]
+
+    def mouth_range(self) -> list[tuple[float, float]]:
+        """Least and most shift of each side over all shapes, with room for a wider or narrower mouth."""
+        wide, m = self.closed[2] - self.closed[0], self.closed
+        shifts = [[v["to"][i] - m[i] for i in range(4)] for v in self.visemes]
+        shifts += [shape[key] for shape in self.shapes.values() for key in ("full", "low")]
+        spare = (.12 * wide, .03 * wide, .12 * wide, .03 * wide)
+        return [(math.floor(min(0.0, *(s[i] for s in shifts)) - spare[i]),
+                 math.ceil(max(0.0, *(s[i] for s in shifts)) + spare[i])) for i in range(4)]
+
     def jaw_drop(self, box) -> float:
         jaw = self.data.get("jaw")
         if not jaw:
@@ -129,8 +164,12 @@ class Rig:
     def skin(self, x, y, box):
         """Skin beside the mouth follows the mouth corners and fades before the face outline."""
         skin, m = self.data["skin"], self.closed
-        cy = skin["lift"] * ((box[1] + box[3]) - (m[1] + m[3])) / 2
-        left, right = skin["follow"] * (box[0] - m[0]), skin["follow"] * (box[2] - m[2])
+        return self.skin_pull(x, y, skin["follow"] * (box[0] - m[0]), skin["follow"] * (box[2] - m[2]),
+                              skin["lift"] * ((box[1] + box[3]) - (m[1] + m[3])) / 2)
+
+    def skin_pull(self, x, y, left, right, cy):
+        """What a pull at the left corner, the right corner and downwards does to a point of the skin."""
+        skin, m = self.data["skin"], self.closed
         u = _clamp((x - m[0]) / (m[2] - m[0]))
         dx, dy = _mix(left, right, u), cy * (skin["narrow"] + (1 - skin["narrow"]) * (2 * u - 1) ** 2)
         h = _clamp((y - m[1]) / (m[3] - m[1]))
@@ -184,6 +223,10 @@ class Rig:
             hang = layer.get("hang", (0, 1))
             t = _mix(_clamp((y - hang[0]) / hang[1]), _clamp((y - back["top"]) / back["length"]), behind)
             w = 1 - _mix(back["hold"][0], back["hold"][1], behind) * t
+            if kind == "back" and back.get("tail"):
+                # Hair tied up behind the head hangs from its knot, and its tips follow the head the least.
+                tail = back["tail"]
+                w = min(w, 1 - tail["hold"] * _ss(*tail["across"], x) * _ss(tail["top"], tail["top"] + tail["length"], y))
             if layer.get("pin") and kind != "loose":
                 pin = _ss(layer["pin"][0], layer["pin"][1], y)
         return z, w, pin
@@ -204,13 +247,83 @@ class Rig:
             vx, vy = _mix(vx, hx, w), _mix(vy, hy, w)
         return _mix(vx, x, pin), _mix(vy, y, pin)
 
+    def skin_steps(self):
+        """The skin's motion taken apart: sideways, down with the lower lip and up with the corners, the upper lip.
+
+        Sideways comes first. It is the largest where the field changes fastest, and only the first step is
+        looked up at rest points.
+        """
+        skin, lift = self.data["skin"], self.data["skin"]["lift"] / 2
+        corner = .47 * self.face.data["smile"] if self.face and self.face.data.get("smile") else 0.0
+
+        def lower(x, y, shift, smile):
+            return self.skin_pull(x, y, 0.0, 0.0, lift * shift - corner * smile)
+
+        def upper(x, y, shift):
+            return self.skin_pull(x, y, 0.0, 0.0, lift * shift)
+
+        def side(x, y, left, right):
+            return self.skin_pull(x, y, skin["follow"] * left, skin["follow"] * right, 0.0)
+        return side, lower, upper
+
+    def fit_mouth(self, layer: dict, x, y, pose: dict):
+        """A point of a mouth picture in the current mouth box: lift the corners, then fit the box."""
+        source, shift = self.source(layer), self.mouth_shift(pose)
+        if layer.get("teeth"):
+            y = self.teeth(layer, y, shift[3], shift[1])
+        if self.face and self.face.data.get("smile"):
+            x, y = self.face.corner(source, x, y, pose, shift[3])
+        box = [a + b for a, b in zip(self.closed, shift)]
+        return _fit(x, source[0], source[2], box[0], box[2]), _fit(y, source[1], source[3], box[1], box[3])
+
+    def teeth(self, layer: dict, y, lower, upper):
+        """A row of the upper teeth, taken before the picture is fitted so that the fit gives it back its height.
+
+        The teeth hang from the upper lip and keep the size they are drawn with. Where the mouth is so narrow that
+        they would fill it, they shrink with it.
+        """
+        source, (top, most) = self.source(layer), layer["teeth"]
+        high = (self.closed[3] + lower - self.closed[1] - upper) / (source[3] - source[1])
+        return top + (y - top) * min(most, max(1.0, 1 / max(high, .05)))
+
+    def source(self, layer: dict) -> list[float]:
+        """The mouth box of the shape a mouth picture was drawn with."""
+        return self.closed if layer["show"] == "closed" else next(
+            v["from"] for v in self.visemes if v["id"] == layer["show"])
+
+    def swing(self, layer: dict, x, y) -> float:
+        """Share of the hair sway a rest point takes: none at the root and where a long strand lies on the shoulder."""
+        if not layer.get("swing") or layer["kind"] not in HAIR:
+            return 0.0
+        kind, back, hang = layer["kind"], self.data["back"], layer.get("hang", (0, 1))
+        behind = 1.0 if kind == "back" else 1 - _ss(*back["inner"], x) if kind == "side" else 0.0
+        t = _mix(_clamp((y - hang[0]) / hang[1]), _clamp((y - back["top"]) / back["length"]), behind)
+        pin = _ss(layer["pin"][0], layer["pin"][1], y) if layer.get("pin") and kind != "loose" else 0.0
+        return t * math.sqrt(t) * _mix(layer["swing"], back.get("swing", 1.0), behind) * (1 - pin)
+
     def place(self, layer: dict, x, y, pose: dict | None = None):
-        """Reference position of a rest point. pose: yaw, pitch, tilt and say {viseme: share}."""
+        """Reference position of a rest point. pose: yaw, pitch, tilt, say {viseme: share} and any face axis."""
         pose = pose or {}
-        say = pose.get("say")
-        x, y = self.settle(layer, x, y, say)
-        drop = self.jaw_drop(self.mouth_box(say)) if self.closed else 0.0
-        return self.turn(layer, x, y, pose.get("yaw", 0.0), pose.get("pitch", 0.0), pose.get("tilt", 0.0), drop)
+        head = [pose.get(name, 0.0) for name in ("yaw", "pitch", "tilt")]
+        if self.plain:
+            say = pose.get("say")
+            x, y = self.settle(layer, x, y, say)
+            return self.turn(layer, x, y, *head, self.jaw_drop(self.mouth_box(say)) if self.closed else 0.0)
+        shift = self.mouth_shift(pose) if self.closed else [0.0] * 4
+        if layer.get("show") is not None and self.closed:
+            x, y = self.fit_mouth(layer, x, y, pose)
+        if layer.get("skin") and self.closed:
+            for move, values in zip(self.skin_steps(), ((shift[0], shift[2]), (shift[3], pose.get("smile", 0.0)),
+                                                        (shift[1],))):
+                dx, dy = move(x, y, *values)
+                x, y = x + dx, y + dy
+        if self.face:
+            x, y = self.face.settle(layer, x, y, pose)
+            for move in (self.face.sway, self.face.wind):
+                x, y = move(self.swing(layer, x, y), x, y, pose)
+        x, y = self.turn(layer, x, y, *head,
+                         self.jaw_drop([a + b for a, b in zip(self.closed, shift)]) if self.closed else 0.0)
+        return self.face.breathe(x, y, pose) if self.face and layer["kind"] != "still" else (x, y)
 
 
 @dataclass
@@ -243,19 +356,26 @@ class Converted:
     plain: bool
     summary: dict = field(default_factory=dict)
 
-    def parameters(self, yaw=0.0, pitch=0.0, tilt=0.0, viseme: str | None = None, share=1.0) -> dict:
-        """Axis values for a head pose and one settled viseme.
+    def parameters(self, yaw=0.0, pitch=0.0, tilt=0.0, viseme: str | None = None, share=1.0, **face) -> dict:
+        """Axis values for a head pose, one settled viseme and values of the face axes.
 
         A host that cross-fades two mouth pictures drives lips and the show_<id> axes itself.
         """
-        values = {"yaw": yaw, "pitch": pitch, "tilt": tilt}
-        if viseme is not None:
-            if self.plain:
-                values["mouth"] = [v["id"] for v in self.rig.visemes].index(viseme) + 1
-            else:
-                values.update({"lips": 0, f"show_{viseme}": 1})
+        values = {"yaw": yaw, "pitch": pitch, "tilt": tilt, **face}
+        if viseme is not None and self.plain:
+            values["mouth"] = [v["id"] for v in self.rig.visemes].index(viseme) + 1
             values[f"say_{viseme}"] = share
+        elif viseme is not None:
+            values.update({"lips": 0, f"show_{viseme}": 1})
+            values.update(zip(MOUTH, self.rig.mouth_shift({**face, "say": {viseme: share}})))
         return values
+
+    def shape(self, name: str, amount=1.0) -> dict:
+        """Axis values of one of the rig's mouth shapes, said fully or less."""
+        shape = self.rig.shapes[name]
+        values = {"lips": 0, f"show_{shape['show']}": 1} if shape["show"] else {"lips": 1}
+        return dict(values, **{axis: _mix(low, full, amount)
+                               for axis, low, full in zip(MOUTH, shape["low"], shape["full"])})
 
     def load(self, folder: Path) -> list[tuple[int, int, bytes]]:
         """Read the layer files in slot order. A cut slot keeps only alpha at or above the cut."""
@@ -265,8 +385,10 @@ class Converted:
                 result.append((1, 1, bytes(4)))
                 continue
             if name not in cache:
-                cache[name] = images.read_png((Path(folder) / self.rig.layer(name)["file"]).read_bytes())
-                x, y, w, h = self.rig.layer(name)["box"]
+                layer = self.rig.layer(name)
+                x, y, w, h = layer["box"]
+                cache[name] = ((w, h, parallax_face.glow(w, h, layer["paint"])) if "paint" in layer
+                               else images.read_png((Path(folder) / layer["file"]).read_bytes()))
                 if cache[name][:2] != (w, h):
                     raise ValueError(f"Layer file {name} does not match its box")
             w, h, rgba = cache[name]
@@ -299,6 +421,8 @@ def _undo(stage, x, y):
     for _ in range(12):
         gx, gy = stage(sx, sy)
         sx, sy = sx + x - gx, sy + y - gy
+        if abs(x - gx) + abs(y - gy) < 1e-6:
+            break
     return sx, sy
 
 
@@ -308,6 +432,8 @@ def _solve(stage, x, y, gx, gy):
     for _ in range(8):
         qx, qy = stage(x + ox, y + oy)
         ox, oy = ox + gx - qx, oy + gy - qy
+        if abs(gx - qx) + abs(gy - qy) < 1e-6:
+            break
     return ox, oy
 
 
@@ -335,12 +461,19 @@ def convert(rig: Rig, *, plain: bool = False, grid: int = 32, tilt_step: float =
     fade on the axes lips and show_<id>. Layers inside a group's area and within merge px of its
     motion join it through a small stage of their own.
 
+    The mouth box has an axis per side, so any mouth shape and the way between two of them is one
+    chain of stages. Eyes, brows, mouth corners and hair sway move first, each layer through small
+    stages of its own (authoring.parallax_face), and the breath moves everything last.
+
     With plain the model is version 2: yaw, pitch and tilt are separate single-axis stages that
-    drift in combined poses, and the axis mouth switches the mouth pictures.
+    drift in combined poses, the axis mouth switches the mouth pictures, an axis per viseme moves
+    the box, and the face section is left out.
     """
     if not 2 <= grid <= 32 or min(tilt_step, cell, merge, tolerance) <= 0:
         raise ValueError("Invalid grid, tilt_step, cell, merge or tolerance")
     limit = min(MAX_DEFORMERS, LEGACY_DEFORMERS) if plain else MAX_DEFORMERS
+    if plain:
+        rig = rig.bare()
     while True:
         result = _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit)
         count = result.summary["deformers"]
@@ -358,7 +491,8 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
     pitch_keys = [-lim["pitch"], -lim["pitch"] / 2, 0.0, lim["pitch"] / 2, lim["pitch"]]
     steps = max(1, math.ceil(min(MAX_SAMPLES, lim["tilt"] / tilt_step)))
     tilt_keys = [lim["tilt"] * i / steps for i in range(-steps, steps + 1)]
-    visemes = rig.visemes
+    visemes, face = rig.visemes, rig.face
+    spans = rig.mouth_range() if visemes and not plain else []
     axes = [("pitch", -lim["pitch"], 0, lim["pitch"], "clamp"), ("tilt", -lim["tilt"], 0, lim["tilt"], "clamp")]
     if visemes:
         if plain:
@@ -366,7 +500,11 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
         else:
             axes.append(("lips", 0, 1, 1, "clamp"))
             axes += [(f"show_{v['id']}", 0, 0, 1, "clamp") for v in visemes]
-        axes += [(f"say_{v['id']}", 0, 0, 1, "clamp") for v in visemes]
+            axes += [(name, low, 0, high, "clamp") for name, (low, high) in zip(MOUTH, spans)]
+        if plain:
+            axes += [(f"say_{v['id']}", 0, 0, 1, "clamp") for v in visemes]
+    if face:
+        axes += [(name, *parallax_face.AXES[name], "clamp") for name in face.axes(rig.visible())]
     px, py = (rig.data.get("head") or {"pivot": (0, 0)})["pivot"]
 
     def sampled(name, axis, rect, keys, offset, size=None, lines=None, second=None):
@@ -398,10 +536,19 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
                 max(m["box"][1] + m["box"][3] for m in layers) + pad[1])
 
     def travel(layer):
-        # How far fitting the mouth moves the edges of a mouth picture. Other layers do not move.
-        if layer.get("show") in (None, "closed"):
+        # How far fitting the mouth moves the edges of a mouth picture, and how far eyes and brows go.
+        if face and layer.get("role") == "iris":
+            eye = face.eyes[layer["eye"]]
+            far = [*map(abs, eye.get("far") or [0.0] * 4)]
+            return max(eye["gaze"][0], *far[:2]), max(*eye["gaze"][1:], *far[2:])
+        if face and layer.get("brow"):
+            return 1.5 * face.data["brow"], 2 * face.data["brow"]
+        if layer.get("show") is None or plain and layer["show"] == "closed" or not visemes:
             return 0.0, 0.0
-        source = next(v["from"] for v in visemes if v["id"] == layer["show"])
+        source = rig.source(layer)
+        if not plain:
+            most = [max(abs(rig.closed[i] + end - source[i]) for end in spans[i]) for i in range(4)]
+            return max(most[0], most[2]), max(most[1], most[3]) + 2 * (face.data.get("smile") or 0 if face else 0)
         boxes = [rig.closed] + [v["to"] for v in visemes]
         return tuple(max(abs(box[i] - source[i]) for box in boxes for i in (axis, axis + 2)) for axis in (0, 1))
 
@@ -411,10 +558,11 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
     for layer in rig.moving():
         if layer["kind"] in ("still", "body"):
             continue
-        ref = {k: layer[k] for k in ("kind", "lift", "hang", "pin") if layer.get(k) is not None}
+        ref = {k: layer[k] for k in ("kind", "lift", "hang", "pin", "swing") if layer.get(k) is not None}
         jaw = bool(visemes and rig.data.get("jaw") and ref["kind"] == "head" and (
             plain or layer["box"][1] + layer["box"][3] + travel(layer)[1] > rig.data["jaw"]["top"]))
-        key = (jaw, ref["kind"], ref.get("lift", 0.0), tuple(ref.get("hang", ())), tuple(ref.get("pin", ())))
+        key = (jaw, ref["kind"], ref.get("lift", 0.0), tuple(ref.get("hang", ())), tuple(ref.get("pin", ())),
+               ref.get("swing"))
         variants.setdefault(key, {"ref": ref, "jaw": jaw, "layers": [], "riders": []})["layers"].append(layer)
     groups = []
     for variant in sorted(variants.values(), key=lambda v: -len(v["layers"])):
@@ -427,6 +575,7 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
         for base in groups:
             a, b, c, d = bounds(base["layers"], (merge, merge))
             if (base["jaw"] == variant["jaw"] and base["ref"]["kind"] == variant["ref"]["kind"]
+                    and not (face and variant["ref"].get("swing"))
                     and a <= x0 and b <= y0 and x1 <= c and y1 <= d
                     and max(gap(base, {"tilt": t}) for t in (-lim["tilt"], lim["tilt"])) < _EPS
                     and max(gap(base, pose) for pose in ({"yaw": yaw_keys[0]}, {"yaw": yaw_keys[-1]},
@@ -437,7 +586,10 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
             groups.append(variant)
 
     deformers: list[Deformer] = []
-    spin = None
+    spin = breath = None
+    if face and face.data.get("breath"):
+        breath = sampled("breath", "breath", (0, 0, *rig.canvas), (-1, 0, 1), lambda x, y, k: (
+            0.0, face.breathe(x, y, {"breath": k})[1] - y), (2, 32))
     entry: dict[str, str | None] = {}
     notes, splits = [], []
     for number, group in enumerate(groups):
@@ -466,7 +618,8 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
         # A rider first moves by its difference from the group, sampled on its own small grid.
         own_entry = {}
         for count, rider in enumerate(group["riders"]):
-            a, b, c, d = bounds(rider["layers"], (1, 1))
+            a, b, c, d = (pick(box) for pick, box in zip((min, min, max, max), zip(
+                *(bounds([m], [1 + v for v in travel(m)]) for m in rider["layers"]))))
             first = None
             stages = ((("pitch", pitch_keys, None), ("yaw", yaw_keys, None)) if plain
                       else (("yaw", yaw_keys, ("pitch", pitch_keys)),))
@@ -497,7 +650,27 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
             chain.append(node)
             return node
 
-        if group["jaw"]:
+        if face and ref.get("swing"):
+            # Hair sways at its rest place first, so every later stage takes the strand where it hangs.
+            for move, one, two in ((face.sway, "sway_x", "sway_y"), (face.wind, "wind_sin", "wind_cos")):
+                if not face.data.get(one.split("_")[0]):
+                    continue
+
+                def swung(x, y, k, other, move=move, one=one, two=two):
+                    nx, ny = move(rig.swing(ref, x, y), x, y, {one: k, two: other})
+                    return nx - x, ny - y
+                ends = parallax_face.AXES[one]
+                add(sampled(f"{name}_{one.split('_')[0]}", one, rect(), ends, swung, second=(two, ends)))
+
+        def lowered(x, y, fallen, yaw, pitch):
+            # The turn reads its depth at the point the jaw has lowered, and depth changes fast
+            # under the chin. These offsets are solved so that the turned point falls straight down.
+            if not fallen:
+                return 0.0, 0.0
+            tx, ty = moved(x, y, yaw, pitch)
+            return _solve(lambda a, b: moved(a, b, yaw, pitch), x, y, tx, ty + fallen)
+
+        if group["jaw"] and plain:
             jaw = rig.data["jaw"]
             for v in visemes:
                 span = v["to"][3] - rig.closed[3]
@@ -509,35 +682,31 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
 
                 def fall(x, y, p, v=v):
                     return rig.jaw_drop(rig.mouth_box({v["id"]: p})) * rig.jaw_weight(x, y)
-                if plain:
-                    add(sampled(f"{name}_jaw_{v['id']}", f"say_{v['id']}", rect(), keys,
-                                lambda x, y, p: (0.0, fall(x, y, p))))
-                    continue
+                add(sampled(f"{name}_jaw_{v['id']}", f"say_{v['id']}", rect(), keys,
+                            lambda x, y, p: (0.0, fall(x, y, p))))
+        elif group["jaw"]:
+            jaw, (low, high) = rig.data["jaw"], spans[3]
+            edges = [round(jaw[key] - rig.closed[3], 3) for key in ("closed", "open")]
+            keys = sorted({low, 0, high, *(edge for edge in edges if low < edge < high)})
 
-                # The turn reads its depth at the point the jaw has lowered, and depth changes fast
-                # under the chin. These offsets are solved so that the turned point falls straight down.
-                def lowered(x, y, p, yaw, pitch):
-                    if not p:
-                        return 0.0, 0.0
-                    tx, ty = moved(x, y, yaw, pitch)
-                    return _solve(lambda a, b: moved(a, b, yaw, pitch), x, y, tx, ty + fall(x, y, p))
-                left, top, width, height = rect()
-                above = max(0.0, jaw["top"] - 1 - top)  # nothing falls there, so rows start below
-                area = (left, top + above, width, height - above)
-                drop = sampled(f"{name}_jaw_{v['id']}", f"say_{v['id']}", area, keys,
-                               lambda x, y, p, pitch: lowered(x, y, p, 0.0, pitch),
-                               second=("pitch", [pitch_keys[0], 0.0, pitch_keys[-1]]))
-                if max(_largest(drop)) < _EPS:
-                    continue
+            def fallen(x, y, shift):
+                return rig.jaw_drop([0, 0, 0, rig.closed[3] + shift]) * rig.jaw_weight(x, y)
+            left, top, width, height = rect()
+            above = max(0.0, jaw["top"] - 1 - top)  # nothing falls there, so rows start below
+            area = (left, top + above, width, height - above)
+            drop = sampled(f"{name}_jaw", "mouth_b", area, keys,
+                           lambda x, y, k, pitch: lowered(x, y, fallen(x, y, k), 0.0, pitch),
+                           second=("pitch", [pitch_keys[0], 0.0, pitch_keys[-1]]))
+            if max(_largest(drop)) >= _EPS:
                 field = _Field(drop)
 
-                def swing(x, y, p, yaw):
+                def swing(x, y, k, yaw):
                     # What yaw adds, solved so that the stage above, looked up after this one, completes it.
-                    if not p or not yaw:
+                    if not yaw or not fallen(x, y, k):
                         return 0.0, 0.0
-                    ox, oy = lowered(x, y, p, yaw, 0.0)
-                    return _solve(lambda a, b: field.at(a, b, p, 0.0), x, y, x + ox, y + oy)
-                side = sampled(f"{name}_jawside_{v['id']}", f"say_{v['id']}", area, keys, swing,
+                    ox, oy = lowered(x, y, fallen(x, y, k), yaw, 0.0)
+                    return _solve(lambda a, b: field.at(a, b, k, 0.0), x, y, x + ox, y + oy)
+                side = sampled(f"{name}_jawside", "mouth_b", area, keys, swing,
                                second=("yaw", [yaw_keys[0], 0.0, yaw_keys[-1]]))
                 gain = max(_largest(side))
                 splits.append({"stage": side.id, "gain": round(gain, 3), "used": gain >= tolerance})
@@ -560,12 +729,17 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
             tx, ty = moved(x, y, yaw, pitch, tilt, who)
             return px + c * (tx - px) - s * (ty - py), py + s * (tx - px) + c * (ty - py)
 
+        found: dict[tuple, tuple] = {}
+
         def origin(x, y, yaw, pitch, who=ref):
             # The rest point that the turn moves onto (x, y). The rig's own motion is undone, not the
             # sampled stage: outside its grid a stage repeats its edge, which no turned point follows.
             if turn is None:
                 return x, y
-            return _undo(lambda a, b: moved(a, b, yaw, pitch, who=who), x, y)
+            key = x, y, yaw, pitch, who is ref  # the same points come back for every tilt
+            if key not in found:
+                found[key] = _undo(lambda a, b: moved(a, b, yaw, pitch, who=who), x, y)
+            return found[key]
 
         def aim(x, y, k, yaw, pitch, who=ref):
             # Where a point the turn has moved to (x, y) has to be before the shared rotation.
@@ -660,13 +834,13 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
                         add(mend)
                 add(lean)
             if spin is None:
-                spin = Deformer("tilt", None, "tilt", [Sample(k, k, (px, py)) for k in (-lim["tilt"], 0.0, lim["tilt"])])
+                spin = Deformer("tilt", breath and breath.id, "tilt", [Sample(k, k, (px, py)) for k in (-lim["tilt"], 0.0, lim["tilt"])])
             chain.append(spin)
-        for node, parent in zip(chain, chain[1:] + [None]):
+        for node, parent in zip(chain, chain[1:] + [breath]):
             if node is not spin:
                 node.parent = parent.id if parent else None
                 deformers.append(node)
-        first = chain[0].id if chain else None
+        first = chain[0].id if chain else breath and breath.id
         for node in deformers:
             if node.id.startswith(f"{name}_r") and node.parent is None:
                 node.parent = first
@@ -674,9 +848,11 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
                       "riders": [[m["id"] for m in rider["layers"]] for rider in group["riders"]],
                       "stages": [n.id for n in chain]})
 
+        lips: dict[tuple, str] = {}
         for m in members:
             head = own_entry.get(m["id"]) or first
-            if m.get("skin") and rig.closed:
+            made = []  # the layer's own stages, first one first
+            if m.get("skin") and rig.closed and visemes:
                 # Grid nodes sit on the layer's own lattice, so its vertices take the field exactly.
                 bx, by, bw, bh = m["box"]
                 skin, box, cells = rig.data["skin"], rig.closed, m.get("mesh", rig.mesh)
@@ -689,13 +865,21 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
                 size = (min(grid, max(2, i1 - i0 + 1)), min(grid, max(2, j1 - j0 + 1)))
                 area = (bx + bw * i0 / cells, by + bh * j0 / cells,
                         bw * (i1 - i0) / cells, bh * (j1 - j0) / cells)
-                for v in reversed(visemes):
-                    node = sampled(f"{m['id']}_skin_{v['id']}", f"say_{v['id']}", area, [0.0, 1.0],
-                                   lambda x, y, p, v=v: rig.skin(x, y, rig.mouth_box({v["id"]: p})), size)
-                    if max(_largest(node)) >= _EPS:
-                        node.parent, head = head, node.id
-                        deformers.append(node)
-            if m.get("show") not in (None, "closed"):
+                if plain:
+                    made += [sampled(f"{m['id']}_skin_{v['id']}", f"say_{v['id']}", area, [0.0, 1.0],
+                                     lambda x, y, p, v=v: rig.skin(x, y, rig.mouth_box({v["id"]: p})), size)
+                             for v in visemes]
+                else:
+                    across, lower, upper = rig.skin_steps()
+                    fine = tuple(min(grid, max(n, 2, math.ceil(side / cell) + 1)) for n, side in zip(size, area[2:]))
+                    ends = [(low, 0, high) for low, high in spans]
+                    smiles = ("smile", parallax_face.AXES["smile"]) if face and face.data.get("smile") else None
+                    made.append(sampled(f"{m['id']}_skin_side", "mouth_l", area, ends[0], across, size,
+                                        second=("mouth_r", ends[2])))
+                    made.append(sampled(f"{m['id']}_skin_lower", "mouth_b", area, ends[3],
+                                        lambda x, y, k, smile=0.0: lower(x, y, k, smile), fine, second=smiles))
+                    made.append(sampled(f"{m['id']}_skin_upper", "mouth_t", area, ends[1], upper, fine))
+            if m.get("show") is not None and visemes and plain and m["show"] != "closed":
                 v = next(v for v in visemes if v["id"] == m["show"])
                 a, b, c, d = v["from"]
                 samples = []
@@ -704,16 +888,45 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
                     left, right = round(box[0] - a, 3), round(box[2] - c, 3)
                     up, down = round(box[1] - b, 3), round(box[3] - d, 3)
                     samples.append(Sample(p, 0, (0, 0), [(left, up), (right, up), (left, down), (right, down)]))
-                node = Deformer(f"{m['id']}_fit", head, f"say_{v['id']}", samples, (2, 2, a, b, c - a, d - b))
-                deformers.append(node)
-                head = node.id
+                made.append(Deformer(f"{m['id']}_fit", None, f"say_{v['id']}", samples, (2, 2, a, b, c - a, d - b)))
+            elif m.get("show") is not None and visemes and not plain:
+                shared = lips.get((m["show"], head))  # the upper and the lower lip move alike
+                teeth = m.get("teeth") and sampled(
+                    f"{m['id']}_teeth", "mouth_b", (m["box"][0], m["teeth"][0], m["box"][2], m["box"][1] + m["box"][3] - m["teeth"][0]),
+                    [low + (high - low) * i / 8 for low, high in (spans[3],) for i in range(9)],
+                    lambda x, y, lower, upper, m=m: (0.0, rig.teeth(m, y, lower, upper) - y), (2, 2),
+                    second=("mouth_t", (spans[1][0], 0, spans[1][1])))
+                if shared and not teeth:
+                    entry[m["id"]] = shared
+                    continue
+                if shared:
+                    head = shared
+                else:
+                    made += _mouth_stages(rig, m, spans, sampled)
+                    if made:
+                        lips[m["show"], head] = made[0].id
+                if teeth:
+                    made.insert(0, teeth)
+            if face:
+                made += face.stages(m, sampled)
+            for node in reversed(made):
+                if max(_largest(node)) >= _EPS:
+                    node.parent, head = head, node.id
+                    deformers.append(node)
             entry[m["id"]] = head
     if spin is not None:
         deformers.append(spin)
+    if breath:
+        deformers.append(breath)
+        entry.update((layer["id"], breath.id) for layer in rig.moving() if layer["kind"] == "body")
 
     textures: list[tuple[str, str | None, float | None]] = [("blank", None, None)]
     parts, bindings = [], []
     masks: dict[tuple, str] = {}
+    roles: dict[str, set] = {}
+    for layer in rig.visible():
+        if layer.get("eye"):
+            roles.setdefault(layer["eye"], set()).add(layer["role"])
     order = 0
     for layer in rig.visible():
         name = layer["id"]
@@ -723,9 +936,17 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
         show = layer.get("show")
         index = None if show in (None, "closed") else [v["id"] for v in visemes].index(show) + 1
         parts.append(Part(name, "blank" if index and plain else name, vertices, triangles, []))
-        switches, fade = [], None
+        switches, fade, fades, own_axis = [], None, [(0, 0), (1, 1)], "mouth"
         if not plain:
             fade = None if show is None or not visemes else "lips" if show == "closed" else f"show_{show}"
+            if face and (layer.get("eye") or layer.get("blush")):
+                fade, fades = parallax_face.fades(layer, face.eyes.get(layer.get("eye")))
+            if face and layer.get("role") in parallax_face.SHUT and "joy" in roles.get(layer["eye"], ()):
+                # The joy axis swaps the picture of the shut eye.
+                own_axis, there = "joy", layer["role"] == "joy"
+                switches = [(.5, name if there else "blank", order)]
+                if there:
+                    parts[-1].texture = "blank"
         elif show == "closed" and visemes:
             switches = [(0.5, "blank", order)]
         elif index:
@@ -747,8 +968,8 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
                 cells = source.get("mesh", rig.mesh) if entry.get(source["id"]) else 1
                 parts.append(Part(mask, slot, *_mesh(source, cells), []))
                 bindings.append(Binding(mask, entry.get(source["id"])))
-        bindings.append(Binding(name, entry.get(name), mask, 1, order, "mouth" if switches else None, switches,
-                                fade, [(0, 0), (1, 1)] if fade else []))
+        bindings.append(Binding(name, entry.get(name), mask, 1, order, own_axis if switches else None, switches,
+                                fade, fades if fade else []))
         order += 1
     if len({t[0] for t in textures}) != len(textures) or len({p.id for p in parts}) != len(parts):
         raise ValueError("Layer ids collide with generated texture or mask ids")
@@ -772,10 +993,33 @@ def _assemble(rig, plain, grid, tilt_step, cell, merge, tolerance, limit) -> Con
     return Converted(rig, model, textures, plain, summary)
 
 
-def geometry_error(converted: Converted, info: dict, pose: dict) -> dict:
+def _mouth_stages(rig: Rig, layer: dict, spans, sampled) -> list[Deformer]:
+    """Corner lift and fit of one mouth picture, first stage first."""
+    name, source, made = layer["id"], rig.source(layer), []
+    a, b, c, d = source
+    area, ends = (a, b, c - a, d - b), [(low, 0, high) for low, high in spans]
+    if rig.face and rig.face.data.get("smile"):
+        reach = (c - a) / 8  # the corners go on lifting a little beyond the box
+
+        def lifted(x, y, k, lower):
+            nx, ny = rig.face.corner(source, x, y, {"smile": k}, lower)
+            return nx - x, ny - y
+        low, _, high = ends[3]
+        made.append(sampled(f"{name}_corner", "smile", (a - reach, b, c - a + 2 * reach, d - b),
+                            parallax_face.AXES["smile"], lifted, (21, 2),
+                            second=("mouth_b", sorted({low, 0, *(round(high * i / 5, 3) for i in range(1, 6))}))))
+    closed = rig.closed
+    made.append(sampled(f"{name}_wide", "mouth_l", area, ends[0], lambda x, y, left, right: (
+        closed[0] + left - a if x < (a + c) / 2 else closed[2] + right - c, 0.0), (2, 2), second=("mouth_r", ends[2])))
+    made.append(sampled(f"{name}_high", "mouth_b", area, ends[3], lambda x, y, lower, upper: (
+        0.0, closed[1] + upper - b if y < (b + d) / 2 else closed[3] + lower - d), (2, 2), second=("mouth_t", ends[1])))
+    return made
+
+
+def geometry_error(converted: Converted, info: dict, pose: dict, *, every: int = 1) -> dict:
     """Compare a preview's vertices with the reference. Returns px error per layer and overall.
 
-    Previews list drawn parts only, so mask sources are not compared.
+    Previews list drawn parts only, so mask sources are not compared. every looks at one vertex out of so many.
     """
     rig, worst, total, count, layers = converted.rig, 0.0, 0.0, 0, {}
     for drawn in info["parts"]:
@@ -784,13 +1028,20 @@ def geometry_error(converted: Converted, info: dict, pose: dict) -> dict:
             continue
         part = next(p for p in converted.model.parts if p.id == drawn["id"])
         high = 0.0
-        for (x, y, _, _), (ex, ey) in zip(part.vertices, drawn["vertices"]):
+        for (x, y, _, _), (ex, ey) in zip(part.vertices[::every], drawn["vertices"][::every]):
             rx, ry = rig.place(layer, x, y, pose)
             e = math.hypot(ex - rx, ey - ry)
             high, total, count = max(high, e), total + e, count + 1
         layers[drawn["id"]] = round(high, 3)
         worst = max(worst, high)
     return {"max": round(worst, 3), "mean": round(total / max(1, count), 4), "layers": layers}
+
+
+def _ramp(keys, value):
+    for (a, low), (b, high) in zip(keys, keys[1:]):
+        if value <= b:
+            return _mix(low, high, _clamp((value - a) / (b - a)))
+    return keys[-1][1]
 
 
 def baked(converted: Converted, pose: dict) -> bytes:
@@ -801,25 +1052,67 @@ def baked(converted: Converted, pose: dict) -> bytes:
     """
     rig = converted.rig
     said = next((k for k, share in (pose.get("say") or {}).items() if share), "closed")
-    parts = []
+    parts, opacities = [], {}
     for part in converted.model.parts:
         mask = part.id.endswith("_mask") and part.id not in {layer["id"] for layer in rig.layers}
         layer = rig.layer(part.id[:-5] if mask else part.id)
         texture = part.texture if mask else part.id
         if not mask and layer.get("show") is not None and layer["show"] != said:
             texture = "blank"
+        if not mask and rig.face and (layer.get("eye") or layer.get("blush")):
+            axis, keys = parallax_face.fades(layer, rig.face.eyes.get(layer.get("eye")))
+            wrong = layer.get("role") in parallax_face.SHUT and (pose.get("joy", 0) >= .5) != (layer["role"] == "joy")
+            opacities[part.id] = 0 if wrong else _ramp(keys, pose.get(axis, 0))
         offsets = []
         for x, y, _, _ in part.vertices:
             px, py = rig.place(layer, x, y, pose)
             offsets.append((round(px - x, 3), round(py - y, 3)))
         parts.append(Part(part.id, texture, part.vertices, part.triangles,
                           [(0, [(0, 0)] * len(offsets)), (1, offsets)]))
-    masks = [Binding(b.part, None, b.mask) for b in converted.model.bindings if b.mask]
+    masks = [Binding(b.part, None, b.mask, opacities.get(b.part, 1)) for b in converted.model.bindings
+             if b.mask or b.part in opacities]
     return Model(rig.canvas, ("t", 0, 0, 1), converted.model.textures, parts, [], [], masks).encode()
 
 
-def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int = 48) -> dict:
+def _rests(hair: list, strands: tuple, dress: list, cloth: tuple, share=.05) -> bool:
+    """Whether enough strands, taken column by column, end on the dress or behind it."""
+    (w, h, strands), (width, height, cloth) = strands, cloth
+    x, y, left, top = round(hair[0]), round(hair[1]), round(dress[0]), round(dress[1])
+    columns = ends = 0
+    for column in range(w):
+        alpha = strands[4 * column + 3::4 * w]
+        row = next((r for r in range(h - 1, -1, -1) if alpha[r] > 128), None)
+        if row is None:
+            continue
+        columns += 1
+        u, v = x + column - left, y + row - top
+        ends += 0 <= u < width and 0 <= v < height and cloth[4 * (v * width + u) + 3] > 128
+    return ends > share * columns
+
+
+def _tail(box: list, picture: tuple, ear: list, near: int, a: float) -> dict | None:
+    """Where hair tied up behind the head hangs: it stands out behind the ear by more than half the head's width."""
+    (left, top), (width, height, rgba) = box[:2], picture
+    rows = []
+    for row in range(0, height, 4):
+        alpha = rgba[4 * row * width + 3:4 * (row + 1) * width:4]
+        solid = [i for i, value in enumerate(alpha) if value > 128]
+        if solid:
+            rows.append((top + row, left + solid[0], left + solid[-1]))
+    # Beside the ear, where loose hair lies close to the head.
+    beside = [ear[0] - first if near == 0 else last - ear[2] for y, first, last in rows if ear[1] <= y <= ear[3]]
+    if not beside or min(beside) < .6 * a:
+        return None
+    edge, far = (ear[0], ear[0] - min(beside)) if near == 0 else (ear[2], ear[2] + min(beside))
+    return {"across": [edge, _mix(edge, far, .8)], "top": rows[0][0] + .3 * (ear[1] - rows[0][0]),
+            "length": max(1.0, 1.1 * (ear[3] - rows[0][0])), "hold": .85}
+
+
+def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int | None = None) -> dict:
     """Derive a rig description from measured face stats and layer boxes.
+
+    mesh is the number of cells along each side of every moving layer. Without it a layer gets cells of about
+    a sixteenth of half the head's width, 4 to 48 a side.
 
     source: canvas, layers [{id, box, file}] back to front and stats (head, eyes, ear, nose,
     mouth, mouths {M, A, E, I, O}, dressTop). Layer ids name their role the way the browser
@@ -839,6 +1132,8 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
     right = (ear[0] + ear[2]) / 2 > ex
     near, far, outer, face_side, along = (1, 0, ear[2], ear[0], -1) if right else (0, 1, ear[0], ear[2], 1)
     locks = ("lockL", "lockR")
+    order = [layer["id"] for layer in layers]
+    tucked = {name for name in locks if name in order and "ear" in order and order.index(name) < order.index("ear")}
     pivot = [(face_side + mx) / 2, y1 + 40]
 
     def bottom(name):
@@ -849,10 +1144,23 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
         hang["back"] = hang["nape"] = [ear[3] - 10, max(260, bottom("back") - ear[3] + 20)]
     for name, eye, rise in ((locks[near], near, 40), (locks[far], far, 60)):
         if name in box:
-            hang[name] = [st["eyes"][eye]["cy"] - rise, bottom(name) - st["eyes"][eye]["cy"] + rise]
+            # A strand below the ear comes out from behind it and is held there.
+            top = ear[3] - 20 if name in tucked else st["eyes"][eye]["cy"] - rise
+            hang[name] = [top, bottom(name) - top]
     hang["fly"] = [-200, 2600]
     hang["under"] = [hang.get(locks[far], [st["eyes"][far]["cy"] - 60])[0], 1400]
-    pin = [ear[3] - 40, st["dressTop"] - 40] if "back" in box and bottom("back") > st["dressTop"] else None
+    files = {layer["id"]: layer["file"] for layer in layers}
+
+    def read(name):
+        return images.read_png((Path(folder) / files[name]).read_bytes())
+
+    tail = _tail(box["back"], read("back"), ear, near, a) if "back" in box else None
+
+    # Hair is held by the shoulders where its ends lie on them; a bob that only hangs lower than the collar swings.
+    pin = None
+    if "back" in box and bottom("back") > st["dressTop"] and (
+            "dress" not in box or _rests(box["back"], read("back"), box["dress"], read("dress"))):
+        pin = [ear[3] - 40, st["dressTop"] - 40]
     long_under = "under" in box and bottom("under") > st["dressTop"] - 40
 
     def kind(name):
@@ -875,17 +1183,19 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
         if key in shapes and "m" + key in box:
             goal = list(shapes[key]) if key == "O" else [m[i] + (shapes[key][i] - m[i]) * opening[key] for i in range(4)]
             visemes.append({"id": key.lower(), "from": list(shapes[key]), "to": [round(v, 4) for v in goal]})
+    neck = [y1 - 60, max(y1 + 110, st["dressTop"] - 20)]
+    face, fields, painted = parallax_face.describe(st, box, source["canvas"], near=near, hang=hang, neck=neck, a=a, read=read)
     out = []
     for layer in layers:
         name = layer["id"]
-        item = {"id": name, "file": layer["file"], "box": layer["box"], "kind": kind(name)}
-        if name in lift:
+        item = {"id": name, "file": layer["file"], "box": layer["box"], "kind": kind(name), **fields.get(name, {})}
+        if name in lift and name not in tucked:
             item["lift"] = lift[name]
         if item["kind"] in HAIR:
             item["hang"] = hang.get(name, [0, 1])
             if pin and item["kind"] != "loose":
                 item["pin"] = [max(pin[0], pin[1] - 120), pin[1]] if name == "under" and long_under else pin
-        if name.startswith(("closed", "joy")) or name == "mouthOpen":
+        if name.startswith(("closed", "joy")) and name not in fields or name == "mouthOpen":
             item["hidden"] = True
         if name in ("lipLower", "lipUpper"):
             item["show"] = "closed"
@@ -894,6 +1204,11 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
                 item["show"] = name[1].lower()
             else:
                 item["hidden"] = True
+        if len(name) == 2 and name[0] == "t" and any(v["id"] == name[1].lower() for v in visemes):
+            # The upper teeth of an open mouth, over the picture they were taken from.
+            width, _, rgba = read(name)
+            rows = [i // width for i in range(len(rgba) // 4) if rgba[4 * i + 3] > 128]
+            item.update(show=name[1].lower(), teeth=[layer["box"][1] + rows[0], TEETH])
         if name == "face":
             item["skin"] = True
         if name == "chin":
@@ -901,8 +1216,16 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
         if name.startswith("iris") and "white" + name[4:] in box:
             item["mask"] = {"layer": "white" + name[4:]}
         out.append(item)
+    if painted:
+        # Over the open and the shut eyes: the shut picture brings its own cheek and would cut the blush off.
+        last = max(i for i, item in enumerate(out) if item.get("eye"))
+        out[last + 1:last + 1] = painted
+    if mesh is None:
+        for item in out:
+            if item["kind"] != "still":
+                item["mesh"] = min(48, max(4, math.ceil(16 * max(item["box"][2:]) / a)))
     rig = {
-        "format": FORMAT, "version": 1, "canvas": source["canvas"], "mesh": mesh,
+        "format": FORMAT, "version": 1, "canvas": source["canvas"], "mesh": 48 if mesh is None else mesh,
         "limits": dict(zip(("yaw", "pitch", "tilt"), limits)),
         "depth": {"center": [(x0 + x1) / 2, (y0 + y1) / 2], "radius": [1.27 * a, 1.22 * b],
                   "height": 0.86 * a, "soft": 0.012,
@@ -912,15 +1235,19 @@ def describe(source: dict, folder: Path, *, limits=(15.0, 10.0, 16.0), mesh: int
                             {"center": [ex, ey - 30], "radius": [0.6 * a, 0.22 * b], "height": 0.03 * a},
                             {"center": [ex, ey + 60], "radius": [0.75 * a, 0.42 * b], "height": 0.05 * a}]},
         "head": {"pivot": pivot, "shift": [0.09 * a, 0.05 * a]},
-        "neck": [y1 - 60, max(y1 + 110, st["dressTop"] - 20)],
+        "neck": neck,
         "back": {"top": hang.get("back", [ear[3] - 10])[0], "length": hang.get("back", [0, 260])[1],
                  "sink": 0.42, "band": 170, "hold": [0.4, 0.62],
                  "inner": [outer - 60 * along, face_side + 40 * along],
-                 "relief": [pivot[0] - 40 * along, pivot[0] + 80 * along], "relief_gain": 0.2},
-        "layers": out,
+                 "relief": [pivot[0] - 40 * along, pivot[0] + 80 * along], "relief_gain": 0.2,
+                 "swing": fields.get("back", fields.get("nape", {"swing": 1.0}))["swing"]},
+        "face": face, "layers": out,
     }
+    if tail:
+        rig["back"]["tail"] = tail
     if visemes:
-        rig["mouth"] = {"closed": list(m), "visemes": visemes}
+        rig["mouth"] = {"closed": list(m), "visemes": visemes,
+                        "shapes": parallax_face.shapes(st, {v["id"].upper() for v in visemes})}
         rig["jaw"] = {"drop": 14, "top": my + 6, "band": 110, "center": mx, "width": 170,
                       "closed": m[3], "open": shapes["A"][3] if "A" in shapes else m[3] + 1}
     if visemes and "face" in box:
@@ -994,7 +1321,7 @@ def _reach(rig: Rig, outlines: dict) -> tuple[list, list]:
         xs, ys = [x for x, _ in points], [y for _, y in points]
         return min(xs) - .5, min(ys) - .5, width - max(xs) - .5, height - max(ys) - .5
     for layer in rig.visible():
-        points = outlines[layer["id"]]
+        points = outlines.get(layer["id"])  # none for a painted layer, which lies on another one
         if layer["kind"] == "still" or not points:
             continue
         rest = sides(points)
@@ -1021,7 +1348,7 @@ def _moved_stats(stats: dict, scale: float, dx: float, dy: float) -> dict:
         return [x(b[0]), y(b[1]), x(b[2]), y(b[3])]
     change = {"head": box, "ear": box, "mouth": box, "nose": lambda p: [x(p[0]), y(p[1])], "dressTop": y,
               "mouths": lambda m: {key: box(b) for key, b in m.items()},
-              "eyes": lambda eyes: [{"cx": x(e["cx"]), "cy": y(e["cy"]), "r": round(e["r"] * scale, 2)} for e in eyes]}
+              "eyes": lambda eyes: [{**e, "cx": x(e["cx"]), "cy": y(e["cy"]), "r": round(e["r"] * scale, 2)} for e in eyes]}
     unknown = set(stats) - set(change)
     if unknown:
         raise ValueError(f"Do not know how to move the measurements {sorted(unknown)}")
@@ -1153,7 +1480,7 @@ def _main():
     sub = commands.add_parser("describe", help="stats and layer boxes to a rig description")
     sub.add_argument("source", type=Path)
     sub.add_argument("output", type=Path)
-    sub.add_argument("--mesh", type=int, default=48, help="cells along each side of a moving layer")
+    sub.add_argument("--mesh", type=int, help="cells along each side of a moving layer; by the layer's size unless given")
     sub.add_argument("--limits", type=float, nargs=3, default=(15.0, 10.0, 16.0), metavar=("YAW", "PITCH", "TILT"))
     sub = commands.add_parser("convert", help="rig description to a model and optional renders")
     sub.add_argument("library", type=Path)

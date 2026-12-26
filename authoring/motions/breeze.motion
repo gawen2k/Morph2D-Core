@@ -1,0 +1,38 @@
+morph2d_motion 1
+id breeze
+title ko 산들바람
+title en Breeze
+group wind
+play loop
+start always
+length 3.7
+fade 1.5 1.5
+# one turn of a wave of strength 0.4
+track wind_sin spline
+key 0 0
+key 0.308 0.2
+key 0.617 0.346
+key 0.925 0.4
+key 1.233 0.346
+key 1.542 0.2
+key 1.85 0
+key 2.158 -0.2
+key 2.467 -0.346
+key 2.775 -0.4
+key 3.083 -0.346
+key 3.392 -0.2
+key 3.7 0
+track wind_cos spline
+key 0 0.4
+key 0.308 0.346
+key 0.617 0.2
+key 0.925 0
+key 1.233 -0.2
+key 1.542 -0.346
+key 1.85 -0.4
+key 2.158 -0.346
+key 2.467 -0.2
+key 2.775 -0
+key 3.083 0.2
+key 3.392 0.346
+key 3.7 0.4

@@ -1,0 +1,98 @@
+morph2d_motion 1
+id look_around
+title ko 둘러보기
+title en Look around
+group idle
+play loop
+start always
+length 17.5
+fade 0.6 0.6
+speaking 0.4
+# the head goes to a place and rests there; the eyes leave a little before it
+track yaw
+key 0 0
+key 1.6 0
+key 2.9 -10
+key 4.6 -10
+key 5.9 3
+key 7 3
+key 8.3 10
+key 10.2 10
+key 11.5 5
+key 12.4 5
+key 13.7 -6
+key 15.2 -6
+key 16.5 0
+key 17.5 0
+track pitch
+key 0 0
+key 1.6 0
+key 2.9 1
+key 4.6 1
+key 5.9 -4
+key 7 -4
+key 8.3 -1
+key 10.2 -1
+key 11.5 5
+key 12.4 5
+key 13.7 3
+key 15.2 3
+key 16.5 0
+key 17.5 0
+track tilt
+key 0 0
+key 1.6 0
+key 2.9 -2
+key 4.6 -2
+key 5.9 1
+key 7 1
+key 8.3 2.5
+key 10.2 2.5
+key 11.5 -1
+key 12.4 -1
+key 13.7 2
+key 15.2 2
+key 16.5 0
+key 17.5 0
+track gaze_x
+key 0 0
+key 1.42 0
+key 1.68 -0.5
+key 2.8 0
+key 4.42 0
+key 4.68 0.65
+key 5.8 0
+key 6.82 0
+key 7.08 0.35
+key 8.2 0
+key 10.02 0
+key 10.28 -0.25
+key 11.4 0
+key 12.22 0
+key 12.48 -0.55
+key 13.6 0
+key 15.02 0
+key 15.28 0.3
+key 16.4 0
+key 17.5 0
+track gaze_y
+key 0 0
+key 1.42 0
+key 1.68 -0.06
+key 2.8 0
+key 4.42 0
+key 4.68 0.3
+key 5.8 0
+key 6.82 0
+key 7.08 -0.18
+key 8.2 0
+key 10.02 0
+key 10.28 -0.36
+key 11.4 0
+key 12.22 0
+key 12.48 0.12
+key 13.6 0
+key 15.02 0
+key 15.28 0.18
+key 16.4 0
+key 17.5 0
